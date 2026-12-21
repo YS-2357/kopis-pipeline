@@ -15,7 +15,7 @@ coverage/
 npm-debug.log*
 
 # Local data & tools
-data/
+/data/
 .playwright-cli/
 
 # OS
