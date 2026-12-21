@@ -95,6 +95,9 @@ function splitEntries(raw: string, expandCompoundRoles = false): string[] {
   return parts;
 }
 
+const PLACEHOLDER_ROLE_RE = /^(?:배역명|배역|역할)$/i;
+const PLACEHOLDER_VALUE_RE = /^(?:배우명|이름)$/i;
+
 function normalizeEntry(
   entry: string,
 ): { role: string | null; value: string; formatted: string } | null {
@@ -102,14 +105,18 @@ function normalizeEntry(
   if (colonIdx > 0) {
     const role = normalizeRoleLabel(entry.slice(0, colonIdx));
     const valPart = entry.slice(colonIdx + 1).trim();
-    if (isNoneValue(valPart)) return null;
+    if (isNoneValue(valPart) || PLACEHOLDER_VALUE_RE.test(valPart)) return null;
     const fixedVal = valPart
       .split("/")
       .map((v) => fixKoreanNameSpacing(v))
       .join("/");
+    if (PLACEHOLDER_ROLE_RE.test(role)) {
+      return { role: null, value: fixedVal, formatted: fixedVal };
+    }
     return { role, value: fixedVal, formatted: `${role}:${fixedVal}` };
   }
   const fixed = fixKoreanNameSpacing(entry);
+  if (PLACEHOLDER_VALUE_RE.test(fixed)) return null;
   return { role: null, value: fixed, formatted: fixed };
 }
 

@@ -80,4 +80,16 @@ describe("normalizeLlmCredits", () => {
     expect(out.ocr_cast).toBe("세종:정상윤/박유덕, 태종:남경주(그룹), 이찬호");
     expect(out.ocr_organizer).toBe("주최:예술경영지원센터");
   });
+
+  test("strips leaked prompt placeholders like 배역명:배우명 and 배역명:고유진", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator: "역할:이름, 극본:김선미",
+      ocr_crew: "없음",
+      ocr_cast: "배역명:고유진, 배역명:배우명, 배역:박한근, 세종:정상윤",
+      ocr_organizer: "없음",
+    });
+
+    expect(out.ocr_creator).toBe("극본:김선미");
+    expect(out.ocr_cast).toBe("고유진, 박한근, 세종:정상윤");
+  });
 });
