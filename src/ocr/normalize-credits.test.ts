@@ -92,4 +92,23 @@ describe("normalizeLlmCredits", () => {
     expect(out.ocr_creator).toBe("극본:김선미");
     expect(out.ocr_cast).toBe("고유진, 박한근, 세종:정상윤");
   });
+
+  test("handles spaced/bullet/glued compound roles, flipped name:role in creator/crew, spaced role keys, and long synopsis cast roles", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator:
+        "작가:국민성, 공동연출:장경섭, 협력 연출:정혜진, 각색연출:박한열, 각색 및 프로듀서:조윤진, 작• 연출:서승현, 김태훈:작/연출",
+      ocr_crew: "김민정:연출, 음 향:김철수, 변곡:오승현",
+      ocr_cast:
+        "석 대:홍길동, 미군 부대 근처에서 자라 영어를 할 줄 알아 유엔군으로 차출되어 간다:배지은",
+      ocr_organizer: "없음",
+    });
+
+    expect(out.ocr_creator).toBe(
+      "작가:국민성, 각색:박한열, 각색:조윤진, 작:서승현, 작:김태훈, 편곡:오승현",
+    );
+    expect(out.ocr_crew).toBe(
+      "공동연출:장경섭, 협력연출:정혜진, 연출:박한열, 프로듀서:조윤진, 연출:서승현, 연출:김태훈, 연출:김민정, 음향:김철수",
+    );
+    expect(out.ocr_cast).toBe("석대:홍길동, 배지은");
+  });
 });
