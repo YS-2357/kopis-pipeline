@@ -1,7 +1,23 @@
+# Secrets & env
 .secret
 .env*
 !.env.example
-data/
+
+# Bun / Node / TypeScript
 node_modules/
+dist/
+build/
+out/
+.bun/
+*.tsbuildinfo
+coverage/
+*.log
+npm-debug.log*
+
+# Local data & tools
+data/
 .playwright-cli/
+
+# OS
 .DS_Store
+Thumbs.db
