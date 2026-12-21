@@ -65,37 +65,57 @@ export class KopisApiError extends Error {
 export class KopisClient {
   private readonly key: string;
   private readonly minIntervalMs: number;
+  private readonly timeoutMs: number;
+  private readonly maxRetries: number;
   private nextAt = 0;
   public callCount = 0;
 
-  constructor(options?: { apiKey?: string; minIntervalMs?: number }) {
+  constructor(options?: {
+    apiKey?: string;
+    minIntervalMs?: number;
+    timeoutMs?: number;
+    maxRetries?: number;
+  }) {
     const key = options?.apiKey ?? process.env.KOPIS_API_KEY;
     if (!key) throw new Error("KOPIS_API_KEY is not set in environment");
     this.key = key;
     this.minIntervalMs = options?.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
+    this.timeoutMs = options?.timeoutMs ?? Number(process.env.KOPIS_TIMEOUT_MS ?? 15000);
+    this.maxRetries = options?.maxRetries ?? Number(process.env.KOPIS_MAX_RETRIES ?? 2);
   }
 
   private async fetchXml(path: string, params: Record<string, string> = {}): Promise<string> {
-    const at = Math.max(Date.now(), this.nextAt);
-    this.nextAt = at + this.minIntervalMs;
-    const waitMs = at - Date.now();
-    if (waitMs > 0) await Bun.sleep(waitMs);
-
     const url = new URL(`${BASE_URL}${path}`);
     url.search = new URLSearchParams({ service: this.key, ...params }).toString();
 
-    this.callCount += 1;
-    let res: Response;
-    try {
-      res = await fetch(url);
-    } catch (err) {
-      throw new Error(`KOPIS network failure on ${path}: ${String(err)}`);
-    }
+    let lastErr: Error | null = null;
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const at = Math.max(Date.now(), this.nextAt);
+      this.nextAt = at + this.minIntervalMs;
+      const waitMs = at - Date.now();
+      if (waitMs > 0) await Bun.sleep(waitMs);
 
-    if (!res.ok) {
-      throw new Error(`KOPIS HTTP ${res.status} on ${path}`);
+      this.callCount += 1;
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(this.timeoutMs) });
+        if (res.ok) return await res.text();
+        lastErr = new Error(`KOPIS HTTP ${res.status} on ${path}`);
+        // KOPIS intermittently returns transient HTTP 400 under sustained load
+        if (res.status < 500 && res.status !== 429 && res.status !== 400) throw lastErr;
+      } catch (err) {
+        if (
+          err instanceof Error &&
+          err.message.startsWith("KOPIS HTTP 4") &&
+          !err.message.startsWith("KOPIS HTTP 400") &&
+          !err.message.startsWith("KOPIS HTTP 429")
+        ) {
+          throw err;
+        }
+        lastErr = new Error(`KOPIS network failure on ${path}: ${String(err)}`);
+      }
+      if (attempt < this.maxRetries) await Bun.sleep(1000 * (attempt + 1));
     }
-    return await res.text();
+    throw lastErr ?? new Error(`KOPIS request failed on ${path}`);
   }
 
   private parseDbs(xml: string, endpoint: string): Record<string, unknown>[] {

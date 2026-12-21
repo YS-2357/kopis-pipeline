@@ -33,4 +33,37 @@ describe("normalizeLlmCredits", () => {
       ocr_organizer: "없음",
     });
   });
+
+  test("drops role:없음 entries, collapses X:X cast, dedupes bare actors, splits compound roles, fixes 디자이네", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator: "작사:박수경",
+      ocr_crew:
+        "총괄프로듀서:엄윤기, 작, 연출:조재국, 연출:없음, 무대감독:-, 영상디자이네:황권순",
+      ocr_cast:
+        "세종:정상윤, 정상윤, 박유덕, 태종:남경주, 남경주, 양녕:최성욱, 장영실:최성욱, 이찬호:이찬호, 이찬호",
+      ocr_organizer: "주최:대진대학교, 주관:없음, 기획:없음, 제작:Hiculture, 후원:없음",
+    });
+
+    expect(out.ocr_creator).toBe("작사:박수경, 작:조재국");
+    expect(out.ocr_crew).toBe("총괄프로듀서:엄윤기, 연출:조재국, 영상디자인:황권순");
+    expect(out.ocr_cast).toBe(
+      "세종:정상윤, 박유덕, 태종:남경주, 양녕:최성욱, 장영실:최성욱, 이찬호",
+    );
+    expect(out.ocr_organizer).toBe("주최:대진대학교, 제작:Hiculture");
+  });
+
+  test("splits mixed creator/crew slash roles, reclassifies extra crew roles, and tightens names before parentheses", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator: "작/연출:강봉훈, 작곡/음악감독:리카C, 제작감독:김완식, 포스터디자인:POONGKYUNG",
+      ocr_crew: "작곡/편곡:오승현, 안무/움직임연출:홍충민",
+      ocr_cast: "안토니오:윤 성 규(한강), 바울:이 대 열 (골든차일드), 바울:김 재 한 (오메가엑스)",
+      ocr_organizer: "없음",
+    });
+
+    expect(out.ocr_creator).toBe("작:강봉훈, 작곡:리카C, 작곡/편곡:오승현");
+    expect(out.ocr_crew).toBe(
+      "연출:강봉훈, 음악감독:리카C, 제작감독:김완식, 포스터디자인:POONGKYUNG, 안무/움직임연출:홍충민",
+    );
+    expect(out.ocr_cast).toBe("안토니오:윤성규(한강), 바울:이대열(골든차일드), 바울:김재한(오메가엑스)");
+  });
 });

@@ -12,6 +12,7 @@ const DEFAULT_OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
 export const DEFAULT_LLM_MODEL = process.env.OLLAMA_MODEL ?? "gemma4:e4b-it-q4_K_M";
 const NUM_CTX = Number(process.env.OLLAMA_NUM_CTX ?? 8192);
 const MAX_INPUT_CHARS = Number(process.env.OLLAMA_MAX_CHARS ?? 12000);
+const TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS ?? 120000);
 
 const SYSTEM_PROMPT = `너는 한국 공연(뮤지컬) 포스터·상세이미지 OCR 원문에서 인물 및 단체 크레딧만 정확히 추출하는 추출기다.
 
@@ -25,8 +26,9 @@ const SYSTEM_PROMPT = `너는 한국 공연(뮤지컬) 포스터·상세이미�
    - 배역 이름이 함께 쓰여 있으면 **반드시 "배역명:배우명" 순서**로 적어라 (절대 "배우명:배역명"으로 뒤집지 마라).
    - 예: "세종:정상윤, 세종:박유덕, 태종:남경주, 도치:김셔니, 프랑큰:장예성"
    - 배역 이름 없이 배우 이름만 나열된 경우에만 배우 이름만 쉼표로 나열하라.
+   - 콘서트·갈라 포스터처럼 "출연" 라벨 없이 배우·가수 이름만 크게 적힌 경우에도 cast에 반드시 포함하라.
 4. 줄거리, 관객 리뷰, 관람수칙, 할인/예매 안내, 변동 고지 문장("사정에 따라 변동될 수 있습니다" 등)은 절대 포함하지 마라.
-5. 해당 카테고리의 정보가 OCR 원문에 전혀 없으면 정확히 "없음"이라고 적어라.
+5. 해당 카테고리의 정보가 OCR 원문에 전혀 없으면 정확히 "없음"이라고 적어라. 정보가 없는 개별 역할을 "연출:없음", "주관:없음"처럼 나열하지 말고 아예 생략하라. 배역이 없을 때 "홍길동:홍길동"처럼 이름을 반복하지 마라.
 
 카테고리 구분 (엄격 준수):
 - creator (창작자): 원작, 극본, 극작, 작가, 대본, 각색, 윤색, 작사, 작곡, 편곡 (연출은 여기 넣지 마라)
@@ -83,6 +85,7 @@ export async function extractCreditsWithOllama(
   const res = await fetch(`${baseUrl}/api/chat`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     body: JSON.stringify({
       model,
       stream: false,

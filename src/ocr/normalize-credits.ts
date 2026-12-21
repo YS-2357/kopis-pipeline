@@ -17,6 +17,7 @@ const ROLE_TYPO_MAP: [RegExp, string][] = [
   [/분장\s+디자인/g, "분장디자인"],
   [/소품\s+디자인/g, "소품디자인"],
   [/영상\s+디자인/g, "영상디자인"],
+  [/디자이네/g, "디자인"],
   [/^주회$/g, "주최"],
   [/^대본\.\s*작사$/g, "대본/작사"],
   [/^작사\.\s*연출$/g, "작사/연출"],
@@ -27,7 +28,7 @@ const CREATOR_ROLE_RE =
   /^(?:원작|극본|극작|작가|대본|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music|Composer|Writer)(?:[·/,\s]+(?:원작|극본|극작|작가|대본|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music))*$/i;
 
 const CREW_ROLE_RE =
-  /^(?:총?연출|연출|조연출|협력연출|움직임연출|총괄프로듀서|프로듀서|총괄기획|예술감독|총감독|음악감독|지휘|반주|안무|무술|무술감독|무대|조명|음향|영상|의상|분장|소품|드라마터그|촬영|PD|Director)/i;
+  /^(?:총?연출|연출|조연출|협력연출|움직임연출|총괄프로듀서|프로듀서|총괄기획|예술감독|총감독|제작감독|기술감독|보컬감독|음악감독|음악조감독|무대감독|무대조감독|지휘|반주|안무|무술|무술감독|무대|조명|음향|영상|의상|분장|소품|포스터디자인|그래픽디자인|웹디자인|드라마터그|촬영|포토그래퍼|제작PD|컴퍼니\s*매니저|프로젝트\s*매니저|공연매니저|제작매니저|PD|Director)/i;
 
 function isNoneValue(s: string): boolean {
   const t = s.replace(/\s+/g, " ").trim();
@@ -36,6 +37,11 @@ function isNoneValue(s: string): boolean {
 
 export function fixKoreanNameSpacing(token: string): string {
   const t = token.replace(/\s+/g, " ").trim();
+  // Preserve parenthetical group/stage suffix while tightening spaced Korean name before it
+  const parenMatch = t.match(/^([가-힣\s]+?)\s*(\(.+\))$/);
+  if (parenMatch) {
+    return `${fixKoreanNameSpacing(parenMatch[1]!)}${parenMatch[2]!}`;
+  }
   // Tighten 2-3 char Hangul personal names broken by poster tracking (e.g., "박 유 덕", "남 경주", "신승 윤")
   if (
     /^[가-힣]\s[가-힣]\s[가-힣]$/.test(t) ||
@@ -56,24 +62,51 @@ function normalizeRoleLabel(role: string): string {
   return r.trim();
 }
 
-function splitEntries(raw: string): string[] {
+function normKey(s: string): string {
+  return s.replace(/\s+/g, "").toLowerCase();
+}
+
+function splitEntries(raw: string, expandCompoundRoles = false): string[] {
   if (isNoneValue(raw)) return [];
-  return raw
+  const parts = raw
     .split(",")
     .map((s) => s.replace(/\s+/g, " ").trim())
     .filter((s) => s.length > 0 && !isNoneValue(s));
+
+  if (!expandCompoundRoles) return parts;
+
+  // Reattach bare role tokens split by comma before "role:name" (e.g., "작, 연출:조재국")
+  for (let i = parts.length - 2; i >= 0; i--) {
+    const cur = parts[i]!;
+    const next = parts[i + 1]!;
+    const nextColon = next.indexOf(":");
+    if (
+      !cur.includes(":") &&
+      nextColon > 0 &&
+      (CREATOR_ROLE_RE.test(cur) || CREW_ROLE_RE.test(cur))
+    ) {
+      const nextVal = next.slice(nextColon + 1).trim();
+      if (nextVal && !isNoneValue(nextVal)) {
+        parts[i] = `${cur}:${nextVal}`;
+      }
+    }
+  }
+  return parts;
 }
 
-function normalizeEntry(entry: string): { role: string | null; value: string; formatted: string } {
+function normalizeEntry(
+  entry: string,
+): { role: string | null; value: string; formatted: string } | null {
   const colonIdx = entry.indexOf(":");
   if (colonIdx > 0) {
     const role = normalizeRoleLabel(entry.slice(0, colonIdx));
     const valPart = entry.slice(colonIdx + 1).trim();
+    if (isNoneValue(valPart)) return null;
     const fixedVal = valPart
       .split("/")
       .map((v) => fixKoreanNameSpacing(v))
       .join("/");
-    return { role, value: fixedVal, formatted: fixedVal ? `${role}:${fixedVal}` : role };
+    return { role, value: fixedVal, formatted: `${role}:${fixedVal}` };
   }
   const fixed = fixKoreanNameSpacing(entry);
   return { role: null, value: fixed, formatted: fixed };
@@ -83,7 +116,7 @@ function dedupeJoin(items: string[]): string {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of items) {
-    const key = item.replace(/\s+/g, "").toLowerCase();
+    const key = normKey(item);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(item);
@@ -91,30 +124,75 @@ function dedupeJoin(items: string[]): string {
   return out.length > 0 ? out.join(", ") : "없음";
 }
 
+function routeCreatorOrCrew(
+  parsed: { role: string | null; value: string; formatted: string },
+  defaultBucket: "creator" | "crew",
+  creators: string[],
+  crews: string[],
+): void {
+  if (parsed.role && /[/·]/.test(parsed.role)) {
+    const subRoles = parsed.role
+      .split(/[/·]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const hasCreator = subRoles.some((r) => CREATOR_ROLE_RE.test(r));
+    const hasCrew = subRoles.some((r) => CREW_ROLE_RE.test(r) && !CREATOR_ROLE_RE.test(r));
+    if (hasCreator && hasCrew) {
+      for (const r of subRoles) {
+        const entry = `${r}:${parsed.value}`;
+        if (CREATOR_ROLE_RE.test(r)) creators.push(entry);
+        else crews.push(entry);
+      }
+      return;
+    }
+  }
+
+  if (parsed.role && CREATOR_ROLE_RE.test(parsed.role)) {
+    creators.push(parsed.formatted);
+  } else if (parsed.role && CREW_ROLE_RE.test(parsed.role)) {
+    crews.push(parsed.formatted);
+  } else if (defaultBucket === "creator") {
+    creators.push(parsed.formatted);
+  } else {
+    crews.push(parsed.formatted);
+  }
+}
+
 export function normalizeLlmCredits(raw: RawLlmCredits): RawLlmCredits {
   const creators: string[] = [];
   const crews: string[] = [];
 
-  for (const entry of splitEntries(raw.ocr_creator)) {
+  for (const entry of splitEntries(raw.ocr_creator, true)) {
     const parsed = normalizeEntry(entry);
-    if (parsed.role && CREW_ROLE_RE.test(parsed.role) && !CREATOR_ROLE_RE.test(parsed.role)) {
-      crews.push(parsed.formatted);
-    } else {
-      creators.push(parsed.formatted);
-    }
+    if (!parsed) continue;
+    routeCreatorOrCrew(parsed, "creator", creators, crews);
   }
 
-  for (const entry of splitEntries(raw.ocr_crew)) {
+  for (const entry of splitEntries(raw.ocr_crew, true)) {
     const parsed = normalizeEntry(entry);
-    if (parsed.role && CREATOR_ROLE_RE.test(parsed.role)) {
-      creators.push(parsed.formatted);
-    } else {
-      crews.push(parsed.formatted);
-    }
+    if (!parsed) continue;
+    routeCreatorOrCrew(parsed, "crew", creators, crews);
   }
 
-  const casts = splitEntries(raw.ocr_cast).map((e) => normalizeEntry(e).formatted);
-  const organizers = splitEntries(raw.ocr_organizer).map((e) => normalizeEntry(e).formatted);
+  const parsedCasts = splitEntries(raw.ocr_cast)
+    .map((e) => normalizeEntry(e))
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+    .map((p) =>
+      p.role && normKey(p.role) === normKey(p.value)
+        ? { role: null, value: p.value, formatted: p.value }
+        : p,
+    );
+  const roledActors = new Set(
+    parsedCasts.filter((p) => p.role !== null).map((p) => normKey(p.value)),
+  );
+  const casts = parsedCasts
+    .filter((p) => p.role !== null || !roledActors.has(normKey(p.value)))
+    .map((p) => p.formatted);
+
+  const organizers = splitEntries(raw.ocr_organizer)
+    .map((e) => normalizeEntry(e))
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+    .map((p) => p.formatted);
 
   return {
     ocr_creator: dedupeJoin(creators),

@@ -11,6 +11,7 @@ const { values } = parseArgs({
     "incremental-from": { type: "string", default: "20260523" },
     "skip-existing": { type: "boolean", default: false },
     "skip-incremental": { type: "boolean", default: false },
+    "max-seconds": { type: "string" },
     db: { type: "string", default: DEFAULT_DB_PATH },
     xlsx: { type: "string", default: DEFAULT_XLSX_PATH },
   },
@@ -18,6 +19,8 @@ const { values } = parseArgs({
 
 const LIMIT_EXISTING = values["limit-existing"] ? Number(values["limit-existing"]) : null;
 const LIMIT_INCREMENTAL = values["limit-incremental"] ? Number(values["limit-incremental"]) : null;
+const MAX_SECONDS = values["max-seconds"] ? Number(values["max-seconds"]) : null;
+const DEADLINE = MAX_SECONDS != null ? Date.now() + MAX_SECONDS * 1000 : null;
 const INCREMENTAL_FROM = values["incremental-from"]!;
 const MIN_INTERVAL_MS = Number(process.env.KOPIS_MIN_INTERVAL_MS ?? 100);
 
@@ -125,9 +128,23 @@ async function main() {
 
     let updatedCount = 0;
     let notFoundCount = 0;
+    let errorCount = 0;
+    let checkedCount = 0;
 
     for (const [i, row] of pendingExisting.entries()) {
-      const detail = await client.getDetail(row.mt20Id);
+      if (DEADLINE != null && Date.now() >= DEADLINE) {
+        console.log(`  existing sync stopped at time budget (${MAX_SECONDS}s)`);
+        break;
+      }
+      let detail: KopisDetail | null;
+      try {
+        detail = await client.getDetail(row.mt20Id);
+      } catch (err) {
+        errorCount += 1;
+        console.error(`  [ERROR] existing ${row.mt20Id}: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      checkedCount += 1;
       const now = new Date().toISOString();
       if (!detail) {
         notFoundCount += 1;
@@ -177,8 +194,9 @@ async function main() {
       if ((i + 1) % 25 === 0) console.log(`  existing synced ${i + 1}/${pendingExisting.length}`);
     }
     console.log(
-      `Existing sync done: ${pendingExisting.length} checked, ${updatedCount} updated after 2026-05-23, ${notFoundCount} not found`,
+      `Existing sync done: ${checkedCount} checked, ${updatedCount} updated after 2026-05-23, ${notFoundCount} not found, ${errorCount} errors`,
     );
+    if (errorCount > 0) process.exitCode = 1;
   }
 
   // 2. Incremental all-genre collection (union of afterdate=from and stdate=from+1..today)
@@ -250,8 +268,20 @@ async function main() {
     `);
 
     let insertedInc = 0;
+    let incErrors = 0;
     for (const item of selected) {
-      const detail = await client.getDetail(item.mt20id);
+      if (DEADLINE != null && Date.now() >= DEADLINE) {
+        console.log(`  incremental sync stopped at time budget (${MAX_SECONDS}s)`);
+        break;
+      }
+      let detail: KopisDetail | null;
+      try {
+        detail = await client.getDetail(item.mt20id);
+      } catch (err) {
+        incErrors += 1;
+        console.error(`  [ERROR] incremental ${item.mt20id}: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
       if (!detail) continue;
 
       const isMusical = detail.genrenm === "뮤지컬";
@@ -291,7 +321,8 @@ async function main() {
       });
       if (res.changes > 0) insertedInc += 1;
     }
-    console.log(`Incremental sync done: ${insertedInc} new rows inserted`);
+    console.log(`Incremental sync done: ${insertedInc} new rows inserted, ${incErrors} errors`);
+    if (incErrors > 0) process.exitCode = 1;
   }
 
   console.log(`Total KOPIS API calls: ${client.callCount}`);

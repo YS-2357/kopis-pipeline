@@ -9,12 +9,16 @@ const { values } = parseArgs({
   options: {
     limit: { type: "string" },
     concurrency: { type: "string", default: "4" },
+    "max-seconds": { type: "string" },
     db: { type: "string", default: DEFAULT_DB_PATH },
   },
 });
 
 const LIMIT = values.limit ? Number(values.limit) : null;
 const CONCURRENCY = Math.max(1, Number(values.concurrency ?? 4));
+const MAX_SECONDS = values["max-seconds"] ? Number(values["max-seconds"]) : null;
+const DEADLINE = MAX_SECONDS != null ? Date.now() + MAX_SECONDS * 1000 : null;
+const DOWNLOAD_TIMEOUT_MS = Number(process.env.OCR_DOWNLOAD_TIMEOUT_MS ?? 15000);
 const TMP_DIR = resolve(import.meta.dir, "../data/work/tmp-ocr");
 const OCR_ENGINE_TAG = "apple-vision-tiled-v1";
 
@@ -31,8 +35,10 @@ interface PendingRow {
 
 async function downloadTemp(url: string, prefix: string): Promise<{ path: string; sha256: string } | null> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok) return null;
+    const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+    if (contentType && !contentType.startsWith("image/")) return null;
     const buf = new Uint8Array(await res.arrayBuffer());
     const sha256 = new Bun.CryptoHasher("sha256").update(buf).digest("hex");
     const ext = extname(new URL(url).pathname) || ".jpg";
@@ -81,9 +87,25 @@ async function main() {
   `);
 
   let done = 0;
+  let errorCount = 0;
   let totalImages = 0;
 
   async function processRow(row: PendingRow) {
+    try {
+      await processRowInner(row);
+    } catch (err) {
+      errorCount += 1;
+      console.error(`  [ERROR] ocr ${row.mt20Id}: ${err instanceof Error ? err.message : String(err)}`);
+      updatePerf.run({
+        $mt20Id: row.mt20Id,
+        $status: "error",
+        $conf: null,
+        $engine: OCR_ENGINE_TAG,
+      });
+    }
+  }
+
+  async function processRowInner(row: PendingRow) {
     const styurls = JSON.parse(row.styurls_json || "[]") as string[];
     const targets: { kind: "poster" | "styurl"; url: string }[] = [];
     if (row.poster_url) targets.push({ kind: "poster", url: row.poster_url });
@@ -163,13 +185,15 @@ async function main() {
   let cursor = 0;
   const workers = Array.from({ length: Math.min(CONCURRENCY, pending.length) }, async () => {
     while (cursor < pending.length) {
+      if (DEADLINE != null && Date.now() >= DEADLINE) break;
       const idx = cursor++;
       await processRow(pending[idx]!);
     }
   });
   await Promise.all(workers);
 
-  console.log(`OCR complete: ${done} rows, ${totalImages} images (temp files deleted)`);
+  console.log(`OCR complete: ${done} rows, ${totalImages} images, ${errorCount} errors (temp files deleted)`);
+  if (errorCount > 0) process.exitCode = 1;
   db.close();
 }
 
