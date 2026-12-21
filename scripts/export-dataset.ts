@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import ExcelJS from "exceljs";
-import { ORIGINAL_COLUMNS } from "../src/data/snapshot";
+import { DEFAULT_XLSX_PATH, ORIGINAL_COLUMNS } from "../src/data/snapshot";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
 
 const { values } = parseArgs({
@@ -60,6 +60,10 @@ async function main() {
   mkdirSync(values["out-dir"]!, { recursive: true });
   const csvPath = join(values["out-dir"]!, `${values.prefix}.csv`);
   const xlsxPath = join(values["out-dir"]!, `${values.prefix}.xlsx`);
+
+  if (resolve(xlsxPath) === resolve(DEFAULT_XLSX_PATH)) {
+    throw new Error(`Refusing to overwrite snapshot workbook: ${xlsxPath}`);
+  }
 
   // Write UTF-8 with BOM CSV for clean Korean rendering in Excel/Numbers
   const csvLines = [ALL_COLUMNS.map(csvEscape).join(",")];

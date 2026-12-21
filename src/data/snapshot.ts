@@ -78,10 +78,50 @@ export function rowNeedsOcr(
   );
 }
 
+async function resolveSheetName(xlsxPath: string, requested: string): Promise<string> {
+  if (requested) return requested;
+
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(xlsxPath, {
+    entries: "emit",
+    sharedStrings: "cache",
+    hyperlinks: "ignore",
+    styles: "ignore",
+    worksheets: "emit",
+  });
+
+  const candidates: { name: string; hasCriteria: boolean }[] = [];
+  for await (const ws of reader) {
+    const wsName = (ws as unknown as { name: string }).name;
+    let headers: string[] = [];
+    for await (const row of ws) {
+      headers = (row.values as unknown[]).slice(1).map(cellToString);
+      break;
+    }
+    if (headers.includes("mt20Id")) {
+      candidates.push({ name: wsName, hasCriteria: headers.includes("Criteria") });
+    }
+  }
+
+  if (candidates.length === 0) {
+    throw new Error(`No sheet containing "mt20Id" header found in ${xlsxPath}`);
+  }
+  if (candidates.length === 1) return candidates[0]!.name;
+
+  const withCriteria = candidates.filter((c) => c.hasCriteria);
+  if (withCriteria.length === 1) return withCriteria[0]!.name;
+
+  const names = candidates.map((c) => `"${c.name}"`).join(", ");
+  throw new Error(
+    `Ambiguous snapshot workbook ${xlsxPath}: multiple sheets contain "mt20Id" (${names}). Set KOPIS_SNAPSHOT_SHEET.`,
+  );
+}
+
 export async function readSnapshot(
   xlsxPath: string = DEFAULT_XLSX_PATH,
   sheetName: string = DEFAULT_SNAPSHOT_SHEET,
 ): Promise<SnapshotRow[]> {
+  const targetSheet = await resolveSheetName(xlsxPath, sheetName);
+
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(xlsxPath, {
     entries: "emit",
     sharedStrings: "cache",
@@ -95,29 +135,24 @@ export async function readSnapshot(
 
   for await (const ws of reader) {
     const wsName = (ws as unknown as { name: string }).name;
-    if (sheetName && wsName !== sheetName) {
+    if (wsName !== targetSheet) {
       for await (const _ of ws) {
         // drain unmatched sheet
       }
       continue;
     }
 
+    found = true;
     let headers: string[] = [];
     let rowNum = 0;
-    let matchedByHeader = Boolean(sheetName);
 
     for await (const row of ws) {
       rowNum += 1;
       const values = row.values as unknown[];
       if (rowNum === 1) {
         headers = values.slice(1).map(cellToString);
-        if (!sheetName) {
-          if (!headers.includes("mt20Id")) break;
-          matchedByHeader = true;
-        }
         continue;
       }
-      if (!matchedByHeader) break;
 
       const rec: Record<string, string> = {};
       for (let i = 0; i < headers.length; i++) {
@@ -147,16 +182,11 @@ export async function readSnapshot(
         Criteria: rec.Criteria ?? "",
       });
     }
-
-    if (matchedByHeader) {
-      found = true;
-      break;
-    }
+    break;
   }
 
   if (!found) {
-    const target = sheetName ? `Sheet "${sheetName}"` : 'A sheet containing "mt20Id" header';
-    throw new Error(`${target} not found in ${xlsxPath}`);
+    throw new Error(`Sheet "${targetSheet}" not found in ${xlsxPath}`);
   }
   return rows;
 }

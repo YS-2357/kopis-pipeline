@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import ExcelJS from "exceljs";
 import { KopisClient, type KopisDetail } from "../src/kopis/client";
 
-import { DEFAULT_SNAPSHOT_SHEET, DEFAULT_XLSX_PATH } from "../src/data/snapshot";
+import { DEFAULT_SNAPSHOT_SHEET, DEFAULT_XLSX_PATH, readSnapshot, type SnapshotRow } from "../src/data/snapshot";
 
 const CONFIG = {
   xlsxPath: DEFAULT_XLSX_PATH,
@@ -96,70 +96,9 @@ function runSelfChecks(): void {
   }
 }
 
-async function readSheet7(xlsxPath: string, sheetName: string): Promise<Sheet7Row[]> {
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(xlsxPath, {
-    entries: "emit",
-    sharedStrings: "cache",
-    hyperlinks: "ignore",
-    styles: "ignore",
-    worksheets: "emit",
-  });
-
-  const rows: Sheet7Row[] = [];
-  let found = false;
-
-  for await (const ws of reader) {
-    if ((ws as unknown as { name: string }).name !== sheetName) {
-      for await (const _ of ws) {
-        // drain non-target sheet
-      }
-      continue;
-    }
-    found = true;
-    let headers: string[] = [];
-    let rowNum = 0;
-
-    for await (const row of ws) {
-      rowNum += 1;
-      const values = row.values as unknown[];
-      if (rowNum === 1) {
-        headers = values.slice(1).map(cellToString);
-        continue;
-      }
-      const rec: Record<string, string> = {};
-      for (let i = 0; i < headers.length; i++) {
-        const key = headers[i];
-        if (key) rec[key] = cellToString(values[i + 1]);
-      }
-      if (!rec.mt20Id) continue;
-      rows.push({
-        rowNum,
-        mt20Id: rec.mt20Id,
-        url: rec.url ?? "",
-        title: rec.title ?? "",
-        genre_hint: rec.genre_hint ?? "",
-        genre_norm: rec.genre_norm ?? "",
-        is_musical: rec.is_musical ?? "",
-        공연기간: rec["공연기간"] ?? "",
-        공연장소: rec["공연장소"] ?? "",
-        공연시간: rec["공연시간"] ?? "",
-        관람연령: rec["관람연령"] ?? "",
-        티켓가격: rec["티켓가격"] ?? "",
-        출연진: rec["출연진"] ?? "",
-        창작자: rec["창작자"] ?? "",
-        제작진: rec["제작진"] ?? "",
-        "주최·주관": rec["주최·주관"] ?? "",
-        "기획·제작": rec["기획·제작"] ?? "",
-        최종수정: rec["최종수정"] ?? "",
-        title_normalized: rec.title_normalized ?? "",
-        Criteria: rec.Criteria ?? "",
-      });
-    }
-    break;
-  }
-
-  if (!found) throw new Error(`Sheet "${sheetName}" not found in ${xlsxPath}`);
-  return rows;
+async function loadSnapshotRows(xlsxPath: string, sheetName: string): Promise<(SnapshotRow & { rowNum: number })[]> {
+  const rows = await readSnapshot(xlsxPath, sheetName);
+  return rows.map((r, i) => ({ ...r, rowNum: i + 2 }));
 }
 
 function countBy<T>(items: T[], keyFn: (item: T) => string): Record<string, number> {
@@ -236,7 +175,8 @@ function compareRow(row: Sheet7Row, api: KopisDetail) {
     dateMatch: dateFromMatch && dateToMatch,
     venueExact,
     venueContains,
-    apiUpdatedAfterSnapshot: api.updatedate > "2026-05-23",
+    apiUpdatedAfterSnapshot:
+      row.최종수정.length >= 10 && api.updatedate.slice(0, 10) > row.최종수정.slice(0, 10).replace(/\./g, "-"),
     sheetCastEmpty,
     apiCastPresent,
     sheetCrewEmpty,
@@ -264,7 +204,7 @@ async function main() {
 
   console.log(`Reading ${CONFIG.targetSheetName}...`);
   const t0 = performance.now();
-  const rows = await readSheet7(CONFIG.xlsxPath, CONFIG.targetSheetName);
+  const rows = await loadSnapshotRows(CONFIG.xlsxPath, CONFIG.targetSheetName);
   const idSet = new Set(rows.map((r) => r.mt20Id));
   console.log(
     `Loaded ${rows.length} rows (${idSet.size} unique mt20Id) in ${((performance.now() - t0) / 1000).toFixed(1)}s`,
@@ -336,7 +276,7 @@ async function main() {
     dateMatch: `${comparisons.filter((c) => c.dateMatch).length}/${foundCount} (${pct(comparisons.filter((c) => c.dateMatch).length, foundCount)})`,
     venueExact: `${comparisons.filter((c) => c.venueExact).length}/${foundCount} (${pct(comparisons.filter((c) => c.venueExact).length, foundCount)})`,
     venueContains: `${comparisons.filter((c) => c.venueContains).length}/${foundCount} (${pct(comparisons.filter((c) => c.venueContains).length, foundCount)})`,
-    updatedAfter20260523: comparisons.filter((c) => c.apiUpdatedAfterSnapshot).length,
+    updatedAfterSnapshot: comparisons.filter((c) => c.apiUpdatedAfterSnapshot).length,
     hasPoster: `${comparisons.filter((c) => c.hasPoster).length}/${foundCount} (${pct(comparisons.filter((c) => c.hasPoster).length, foundCount)})`,
     hasStyurls: `${comparisons.filter((c) => c.styurlCount > 0).length}/${foundCount} (${pct(comparisons.filter((c) => c.styurlCount > 0).length, foundCount)})`,
     avgStyurls: Number(
@@ -438,7 +378,7 @@ async function main() {
     dateMatch: detailSummary.dateMatch,
     venueExact: detailSummary.venueExact,
     venueContains: detailSummary.venueContains,
-    updatedAfter20260523: detailSummary.updatedAfter20260523,
+    updatedAfterSnapshot: detailSummary.updatedAfterSnapshot,
     hasPoster: detailSummary.hasPoster,
     hasStyurls: detailSummary.hasStyurls,
     avgStyurls: detailSummary.avgStyurls,

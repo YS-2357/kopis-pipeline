@@ -6,7 +6,7 @@ import { AppleVisionOcr } from "../src/ocr/apple-vision";
 import { PaddleOcr } from "../src/ocr/paddle";
 import type { OcrEngine, OcrResult } from "../src/ocr/types";
 
-import { DEFAULT_SNAPSHOT_SHEET, DEFAULT_XLSX_PATH } from "../src/data/snapshot";
+import { DEFAULT_SNAPSHOT_SHEET, DEFAULT_XLSX_PATH, readSnapshot } from "../src/data/snapshot";
 
 const CONFIG = {
   xlsxPath: DEFAULT_XLSX_PATH,
@@ -30,58 +30,17 @@ interface BenchImage {
   bytes: number;
 }
 
-function cellToString(val: unknown): string {
-  if (val == null) return "";
-  if (typeof val === "object" && "text" in (val as Record<string, unknown>)) {
-    return String((val as { text: unknown }).text ?? "").trim();
-  }
-  return String(val).trim();
-}
-
 async function loadCandidateIds(): Promise<
   { mt20Id: string; title: string; year: string; criteria: string }[]
 > {
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(CONFIG.xlsxPath, {
-    entries: "emit",
-    sharedStrings: "cache",
-    hyperlinks: "ignore",
-    styles: "ignore",
-    worksheets: "emit",
-  });
-
+  const rows = await readSnapshot(CONFIG.xlsxPath, CONFIG.targetSheetName);
   const candidates: { mt20Id: string; title: string; year: string; criteria: string }[] = [];
-  for await (const ws of reader) {
-    if ((ws as unknown as { name: string }).name !== CONFIG.targetSheetName) {
-      for await (const _ of ws) {
-        // drain
-      }
-      continue;
+  for (const r of rows) {
+    const year = r.공연기간.match(/(\d{4})\.\d{2}\.\d{2}/)?.[1] ?? "";
+    // Prioritize rows missing cast/creator where OCR is most needed
+    if (r.mt20Id && (r.창작자 === "" || r.출연진 === "해당정보 없음" || r.출연진 === "")) {
+      candidates.push({ mt20Id: r.mt20Id, title: r.title, year, criteria: r.Criteria });
     }
-    let headers: string[] = [];
-    let rowNum = 0;
-    for await (const row of ws) {
-      rowNum += 1;
-      const values = row.values as unknown[];
-      if (rowNum === 1) {
-        headers = values.slice(1).map(cellToString);
-        continue;
-      }
-      const get = (name: string) => {
-        const idx = headers.indexOf(name);
-        return idx >= 0 ? cellToString(values[idx + 1]) : "";
-      };
-      const mt20Id = get("mt20Id");
-      const cast = get("출연진");
-      const creator = get("창작자");
-      const criteria = get("Criteria");
-      const period = get("공연기간");
-      const year = period.match(/(\d{4})\.\d{2}\.\d{2}/)?.[1] ?? "";
-      // Prioritize rows missing cast/creator where OCR is most needed
-      if (mt20Id && (creator === "" || cast === "해당정보 없음" || cast === "")) {
-        candidates.push({ mt20Id, title: get("title"), year, criteria });
-      }
-    }
-    break;
   }
 
   // Pick diverse years: old (2015-2018), mid (2019-2022), recent (2023-2026)

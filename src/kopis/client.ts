@@ -98,10 +98,15 @@ export class KopisClient {
       this.callCount += 1;
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(this.timeoutMs) });
-        if (res.ok) return await res.text();
-        lastErr = new Error(`KOPIS HTTP ${res.status} on ${path}`);
-        // KOPIS intermittently returns transient HTTP 400 under sustained load
-        if (res.status < 500 && res.status !== 429 && res.status !== 400) throw lastErr;
+        if (res.ok) {
+          const text = await res.text();
+          if (text.includes("<dbs")) return text;
+          lastErr = new Error(`KOPIS non-XML HTTP 200 on ${path}`);
+        } else {
+          lastErr = new Error(`KOPIS HTTP ${res.status} on ${path}`);
+          // KOPIS intermittently returns transient HTTP 400 under sustained load
+          if (res.status < 500 && res.status !== 429 && res.status !== 400) throw lastErr;
+        }
       } catch (err) {
         if (
           err instanceof Error &&

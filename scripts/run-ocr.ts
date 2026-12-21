@@ -14,9 +14,25 @@ const { values } = parseArgs({
   },
 });
 
-const LIMIT = values.limit ? Number(values.limit) : null;
-const CONCURRENCY = Math.max(1, Number(values.concurrency ?? 4));
-const MAX_SECONDS = values["max-seconds"] ? Number(values["max-seconds"]) : null;
+function parseOptionalNonNegInt(raw: string | undefined, name: string): number | null {
+  if (raw == null) return null;
+  if (!/^\d+$/.test(raw.trim())) {
+    throw new Error(`Invalid --${name} value "${raw}": expected non-negative integer`);
+  }
+  return Number(raw);
+}
+
+function parsePositiveInt(raw: string | undefined, name: string): number {
+  const n = parseOptionalNonNegInt(raw, name);
+  if (n == null || n < 1) {
+    throw new Error(`Invalid --${name} value "${raw ?? ""}": expected positive integer >= 1`);
+  }
+  return n;
+}
+
+const LIMIT = parseOptionalNonNegInt(values.limit, "limit");
+const CONCURRENCY = parsePositiveInt(values.concurrency, "concurrency");
+const MAX_SECONDS = parseOptionalNonNegInt(values["max-seconds"], "max-seconds");
 const DEADLINE = MAX_SECONDS != null ? Date.now() + MAX_SECONDS * 1000 : null;
 const DOWNLOAD_TIMEOUT_MS = Number(process.env.OCR_DOWNLOAD_TIMEOUT_MS ?? 15000);
 const TMP_DIR = resolve(import.meta.dir, "../data/work/tmp-ocr");
@@ -33,20 +49,25 @@ interface PendingRow {
   planner_col: string;
 }
 
-async function downloadTemp(url: string, prefix: string): Promise<{ path: string; sha256: string } | null> {
+type DownloadResult =
+  | { status: "ok"; path: string; sha256: string }
+  | { status: "non-image" }
+  | { status: "error"; message: string };
+
+async function downloadTemp(url: string, prefix: string): Promise<DownloadResult> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-    if (!res.ok) return null;
+    if (!res.ok) return { status: "error", message: `HTTP ${res.status} for ${url}` };
     const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
-    if (contentType && !contentType.startsWith("image/")) return null;
+    if (contentType && !contentType.startsWith("image/")) return { status: "non-image" };
     const buf = new Uint8Array(await res.arrayBuffer());
     const sha256 = new Bun.CryptoHasher("sha256").update(buf).digest("hex");
     const ext = extname(new URL(url).pathname) || ".jpg";
     const path = join(TMP_DIR, `${prefix}_${sha256.slice(0, 12)}${ext}`);
     await Bun.write(path, buf);
-    return { path, sha256 };
-  } catch {
-    return null;
+    return { status: "ok", path, sha256 };
+  } catch (err) {
+    return { status: "error", message: `${url}: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
 
@@ -124,9 +145,18 @@ async function main() {
     }
 
     const downloaded: { kind: "poster" | "styurl"; url: string; path: string; sha256: string }[] = [];
+    const downloadErrors: string[] = [];
     for (const [idx, t] of targets.entries()) {
       const dl = await downloadTemp(t.url, `${row.mt20Id}_${t.kind}_${idx}`);
-      if (dl) downloaded.push({ ...t, ...dl });
+      if (dl.status === "ok") {
+        downloaded.push({ ...t, path: dl.path, sha256: dl.sha256 });
+      } else if (dl.status === "error") {
+        downloadErrors.push(dl.message);
+      }
+    }
+
+    if (downloaded.length === 0 && downloadErrors.length > 0) {
+      throw new Error(`all image downloads failed (${downloadErrors.join("; ")})`);
     }
 
     let results: Awaited<ReturnType<AppleVisionOcr["recognizeBatch"]>> = [];

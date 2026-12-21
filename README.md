@@ -1,3 +1,10 @@
+---
+type: Reference
+title: kopis-pipeline
+description: KOPIS Open API 증분 수집, macOS Apple Vision 세로 타일링 OCR, 로컬 Gemma4 E4B 크레딧 구조화 및 CSV/XLSX 내보내기 파이프라인.
+tags: [kopis, pipeline, ocr, llm]
+---
+
 # kopis-pipeline
 
 KOPIS(공연예술통합전산망) Open API 기반 공연 데이터 증분 수집, 로컬 포스터/상세이미지 OCR(macOS Apple Vision 세로 타일링), 로컬 LLM(Ollama Gemma4 E4B) 크레딧 구조화 및 CSV/XLSX 내보내기 파이프라인.

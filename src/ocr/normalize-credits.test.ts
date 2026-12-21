@@ -66,4 +66,18 @@ describe("normalizeLlmCredits", () => {
     );
     expect(out.ocr_cast).toBe("안토니오:윤성규(한강), 바울:이대열(골든차일드), 바울:김재한(오메가엑스)");
   });
+
+  test("handles fullwidth colons, bare role+none, slash/paren cast dedupe, and never mistakes names for roles", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator: "무대현, 조명희, 작곡:김",
+      ocr_crew: "작, 연출:없음, 조명희, 연출:김은영, 연출：없음",
+      ocr_cast: "세종:정상윤/박유덕, 정상윤, 박유덕, 태종:남경주(그룹), 남경주, 이찬호：이찬호",
+      ocr_organizer: "후원：없음, 주최:예술경영지원센터",
+    });
+
+    expect(out.ocr_creator).toBe("무대현, 조명희, 작곡:김");
+    expect(out.ocr_crew).toBe("조명희, 연출:김은영");
+    expect(out.ocr_cast).toBe("세종:정상윤/박유덕, 태종:남경주(그룹), 이찬호");
+    expect(out.ocr_organizer).toBe("주최:예술경영지원센터");
+  });
 });

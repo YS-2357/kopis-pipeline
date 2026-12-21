@@ -17,9 +17,17 @@ const { values } = parseArgs({
   },
 });
 
-const LIMIT_EXISTING = values["limit-existing"] ? Number(values["limit-existing"]) : null;
-const LIMIT_INCREMENTAL = values["limit-incremental"] ? Number(values["limit-incremental"]) : null;
-const MAX_SECONDS = values["max-seconds"] ? Number(values["max-seconds"]) : null;
+function parseOptionalNonNegInt(raw: string | undefined, name: string): number | null {
+  if (raw == null) return null;
+  if (!/^\d+$/.test(raw.trim())) {
+    throw new Error(`Invalid --${name} value "${raw}": expected non-negative integer`);
+  }
+  return Number(raw);
+}
+
+const LIMIT_EXISTING = parseOptionalNonNegInt(values["limit-existing"], "limit-existing");
+const LIMIT_INCREMENTAL = parseOptionalNonNegInt(values["limit-incremental"], "limit-incremental");
+const MAX_SECONDS = parseOptionalNonNegInt(values["max-seconds"], "max-seconds");
 const DEADLINE = MAX_SECONDS != null ? Date.now() + MAX_SECONDS * 1000 : null;
 const INCREMENTAL_FROM_ARG = values["incremental-from"] ?? process.env.KOPIS_INCREMENTAL_FROM ?? "";
 const MIN_INTERVAL_MS = Number(process.env.KOPIS_MIN_INTERVAL_MS ?? 100);
@@ -173,6 +181,9 @@ async function main() {
       if (!isEmptyOrNone(detail.prfage) && normText(row.age) !== normText(detail.prfage)) {
         diffs.push("관람연령");
       }
+      if (!isEmptyOrNone(detail.pcseguidance) && normText(row.price) !== normText(detail.pcseguidance)) {
+        diffs.push("티켓가격");
+      }
       const rowModifiedIso = row.modified ? row.modified.slice(0, 10).replace(/\./g, "-") : "";
       const apiModifiedIso = detail.updatedate.slice(0, 10);
       const applyUpdates = !rowModifiedIso || apiModifiedIso > rowModifiedIso;
@@ -203,7 +214,7 @@ async function main() {
   }
 
   // 2. Incremental all-genre collection (union of afterdate=from and stdate=from+1..today)
-  if (!values["skip-incremental"]) {
+  if (!values["skip-incremental"] && (DEADLINE == null || Date.now() < DEADLINE)) {
     const derivedFrom = (
       db
         .query(
@@ -235,6 +246,10 @@ async function main() {
     );
 
     for (const w of orderedWindows) {
+      if (DEADLINE != null && Date.now() >= DEADLINE) {
+        console.log(`  incremental window scan stopped at time budget (${MAX_SECONDS}s)`);
+        break;
+      }
       const [byPeriod, byAfter] = await Promise.all([
         client.listPerformances({ stdate: w.stdate, eddate: w.eddate }),
         client.listPerformances({

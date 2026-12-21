@@ -100,6 +100,12 @@ export function openStore(dbPath: string = DEFAULT_DB_PATH): Database {
   ensureColumn(db, "performances", "ocr_crew", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "performances", "ocr_extract_model", "TEXT NOT NULL DEFAULT ''");
 
+  // Normalize legacy date-suffixed row_source values in existing checkpoint DBs
+  db.exec(`
+    UPDATE performances SET row_source = 'snapshot' WHERE row_source = 'snapshot_20260523';
+    UPDATE performances SET row_source = 'incremental' WHERE row_source = 'incremental_api';
+  `);
+
   return db;
 }
 

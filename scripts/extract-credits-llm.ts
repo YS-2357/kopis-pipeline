@@ -14,9 +14,25 @@ const { values } = parseArgs({
   },
 });
 
-const LIMIT = values.limit ? Number(values.limit) : null;
-const CONCURRENCY = Math.max(1, Number(values.concurrency ?? 1));
-const MAX_SECONDS = values["max-seconds"] ? Number(values["max-seconds"]) : null;
+function parseOptionalNonNegInt(raw: string | undefined, name: string): number | null {
+  if (raw == null) return null;
+  if (!/^\d+$/.test(raw.trim())) {
+    throw new Error(`Invalid --${name} value "${raw}": expected non-negative integer`);
+  }
+  return Number(raw);
+}
+
+function parsePositiveInt(raw: string | undefined, name: string): number {
+  const n = parseOptionalNonNegInt(raw, name);
+  if (n == null || n < 1) {
+    throw new Error(`Invalid --${name} value "${raw ?? ""}": expected positive integer >= 1`);
+  }
+  return n;
+}
+
+const LIMIT = parseOptionalNonNegInt(values.limit, "limit");
+const CONCURRENCY = parsePositiveInt(values.concurrency, "concurrency");
+const MAX_SECONDS = parseOptionalNonNegInt(values["max-seconds"], "max-seconds");
 const DEADLINE = MAX_SECONDS != null ? Date.now() + MAX_SECONDS * 1000 : null;
 const MODEL = values.model!;
 
