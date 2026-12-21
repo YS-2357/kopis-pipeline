@@ -4,4 +4,5 @@
 - Keep this public repo free of personal paths, Google Drive folder IDs, or private datasets; pass input paths via CLI flags or `.env`.
 - Author and maintain all repository documentation in Open Knowledge Format (OKF) v0.3 (YAML frontmatter + structured sections; validate conformance when adding or editing docs).
 - Keep decision records, issue numbers, and retired work names out of code and test comments; state only present-tense invariants or constraints.
+- Keep chat replies terse and conclusion-first (caveman style); keep persisted repository docs in normal prose.
 - Run `bun run typecheck && bun test` before committing.
