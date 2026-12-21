@@ -1,21 +1,7 @@
-# data outputs
-*.tmp
-
-# runtime artifacts (regenerable, do not commit)
-*.checkpoint
-*.log
-*.pid
-skipped*.jsonl
-run_musical.*
-
-# playwright
-playwright-report/
-.playwright-mcp/
-
-# python
-__pycache__/
-*.pyc
-.venv/
-
-# claude
-.claude/
+.secret
+.env*
+!.env.example
+data/
+node_modules/
+.playwright-cli/
+.DS_Store

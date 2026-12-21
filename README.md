@@ -1,63 +1,68 @@
-# musical
+# kopis-pipeline
 
-KOPIS 공연 데이터(뮤지컬 카테고리) 수집/정리 작업 공간.
+KOPIS(공연예술통합전산망) Open API 기반 공연 데이터 증분 수집, 로컬 포스터/상세이미지 OCR(macOS Apple Vision 세로 타일링), 로컬 LLM(Ollama Gemma4 E4B) 크레딧 구조화 및 CSV/XLSX 내보내기 파이프라인.
 
-## 결과
-- `kopis_musical.csv` — 뮤지컬 21,764건 (2026-05-23 수집)
-- `mt20ids_musical.txt` — 입력 mt20Id 목록 (enumerate 결과)
+> 출처 : (재)예술경영지원센터 공연예술통합전산망, www.kopis.or.kr
 
-## 코드
-- `enumerate_musicals.py` — KOPIS 내부 JSON API 로 뮤지컬 mt20Id 목록 수집
-- `kopis_iterate_pf_playwright.py` — Playwright 기반 detail 스크래퍼 (`--ids-file` 모드)
-- `verify_rescrape.py` — 두 CSV 간 mt20Id 기준 diff 리포트
+## 요구 환경
 
-## 환경 셋업
+- **Bun** 1.3+ (TypeScript 실행, `bun:sqlite` 내장)
+- **macOS + `swiftc`** (Apple Vision `VNRecognizeTextRequest` 세로 타일링 OCR)
+- **Ollama** (로컬 구조화 추출, 기본 모델 `gemma4:e4b-it-q4_K_M`)
+- *(선택)* `uv` — PaddleOCR 벤치마크 비교 시에만 사용
 
-```bash
-sudo apt install -y python3.12-venv      # Debian/Ubuntu
-python3 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
-pip install playwright beautifulsoup4 requests
-playwright install chromium
-```
-
-## 재현 흐름
-
-### 1) 뮤지컬 mt20Id 목록 수집
+## 설정
 
 ```bash
-.venv/bin/python enumerate_musicals.py \
-  --out mt20ids_musical.txt \
-  --page-size 100 --delay 0.3
+cp .env.example .env
+# .env에 KOPIS_API_KEY 및 KOPIS_SNAPSHOT_XLSX 경로 입력
+bun install
 ```
 
-### 2) detail 스크래핑 (백그라운드 권장, 약 14~18시간)
+## 파이프라인 구조
+
+```text
+src/
+  kopis/client.ts            # KOPIS Open API XML 클라이언트 (10 req/s 스로틀)
+  data/sheet7.ts             # 스냅샷 XLSX 스트리밍 리더
+  data/store.ts              # bun:sqlite 체크포인트 저장소
+  ocr/apple-vision.ts        # macOS Apple Vision 세로 타일링 OCR 래퍼
+  ocr/paddle.ts              # PaddleOCR 벤치마크용 격리 래퍼
+  ocr/extract-llm.ts         # Ollama Gemma4 E4B JSON Schema 구조화 추출
+  ocr/normalize-credits.ts   # 역할 오타·인명 자간·창작자/제작진 경계 정규화
+scripts/
+  sync-kopis.ts              # 1) 기존 스냅샷 변경 확인 + 5/23 이후 전 장르 증분
+  run-ocr.ts                 # 2) 결측 행 포스터·상세이미지 OCR (임시 이미지 즉시 삭제)
+  extract-credits-llm.ts     # 3) SQLite OCR 원문 → 4개 크레딧 컬럼 구조화
+  export-dataset.ts          # 4) 수정본 CSV(UTF-8 BOM) + XLSX 내보내기
+  cross-validate-kopis.ts    # 스냅샷 vs KOPIS API 교차검증
+  bench-ocr.ts               # Apple Vision vs PaddleOCR 벤치마크
+  verify-diff.ts             # 두 CSV 간 mt20Id 기준 diff 리포트
+  preview-e2e-40.ts          # 로컬 검증용 인스펙터 웹 UI
+```
+
+## 실행 예시
 
 ```bash
-nohup .venv/bin/python -u kopis_iterate_pf_playwright.py \
-  --ids-file mt20ids_musical.txt \
-  --out-csv kopis_musical.csv \
-  --out-ids mt20ids_musical_done.txt \
-  --checkpoint kopis_iterate_musical.checkpoint \
-  --skipped-log skipped_musical.jsonl \
-  --delay 0.3 --save-every 200 --log-every 100 --resume \
-  > run_musical.log 2>&1 &
-echo $! > run_musical.pid
+# 1. 기존 행 변경 확인 + 신규 전 장르 증분 (체크포인트 재개 가능)
+bun run sync -- --xlsx /path/to/snapshot.xlsx --incremental-from 20260523
+
+# 2. 결측 있는 행만 로컬 Apple Vision OCR (4워커)
+bun run ocr -- --concurrency 4
+
+# 3. 로컬 Gemma4 E4B로 창작자/제작진/출연진/주최·주관 4컬럼 구조화
+bun run extract
+
+# 4. CSV + XLSX 내보내기
+bun run export -- --prefix kopis_musical_enriched
+
+# 5. 두 CSV 결과 비교
+bun run verify-diff -- --old old.csv --new new.csv
 ```
 
-### 3) (필요 시) SKIP 항목 retry
-
-본 추출 후 `skipped_musical.jsonl` 의 `not_a_record` / `genre_mismatch` 항목을 모아 한 번 더 돌리고, mt20Id 기준으로 본 CSV 와 병합. 자세한 절차는 `ai/tasks/common-workflows.md` 참고.
-
-### 4) (선택) v1 과 diff
+## 검증
 
 ```bash
-.venv/bin/python verify_rescrape.py \
-  --old <old_csv> --new kopis_musical.csv \
-  --out verify_report.md
+bun run typecheck
+bun test
 ```
-
-## 과거 코드 보존
-
-v1 (전체 PF iterate + 142k 행 CSV) 은 `legacy/v1-scraper` 브랜치(원격에도 있음) 에 그대로 보존.

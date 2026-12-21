@@ -1,0 +1,26 @@
+{
+  "name": "kopis-pipeline",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "sync": "bun run scripts/sync-kopis.ts",
+    "ocr": "bun run scripts/run-ocr.ts",
+    "extract": "bun run scripts/extract-credits-llm.ts",
+    "export": "bun run scripts/export-dataset.ts",
+    "cross-validate": "bun run scripts/cross-validate-kopis.ts",
+    "bench-ocr": "bun run scripts/bench-ocr.ts",
+    "verify-diff": "bun run scripts/verify-diff.ts",
+    "preview": "bun run scripts/preview-e2e-40.ts",
+    "typecheck": "bun x tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "fast-xml-parser": "^5.12.1"
+  }
+}
