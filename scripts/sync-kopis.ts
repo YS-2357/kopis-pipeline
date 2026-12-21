@@ -9,6 +9,7 @@ const { values } = parseArgs({
     "limit-existing": { type: "string" },
     "limit-incremental": { type: "string" },
     "incremental-from": { type: "string" },
+    genre: { type: "string", default: "GGGA" },
     "skip-existing": { type: "boolean", default: false },
     "skip-incremental": { type: "boolean", default: false },
     "max-seconds": { type: "string" },
@@ -241,8 +242,9 @@ async function main() {
     // For small E2E limits, scan most recent windows first to avoid unnecessary full-history list calls
     const orderedWindows = LIMIT_INCREMENTAL != null ? [...windows].reverse() : windows;
 
+    const shcate = values.genre && values.genre.toLowerCase() !== "all" ? values.genre : undefined;
     console.log(
-      `Scanning ${orderedWindows.length} all-genre windows (${startStdate}..${today}, afterdate=${incrementalFrom})...`,
+      `Scanning ${orderedWindows.length} windows (${startStdate}..${today}, afterdate=${incrementalFrom}, genre=${shcate ?? "all"})...`,
     );
 
     for (const w of orderedWindows) {
@@ -251,11 +253,12 @@ async function main() {
         break;
       }
       const [byPeriod, byAfter] = await Promise.all([
-        client.listPerformances({ stdate: w.stdate, eddate: w.eddate }),
+        client.listPerformances({ stdate: w.stdate, eddate: w.eddate, shcate }),
         client.listPerformances({
           stdate: w.stdate,
           eddate: w.eddate,
           afterdate: incrementalFrom,
+          shcate,
         }),
       ]);
       for (const item of [...byPeriod, ...byAfter]) {
