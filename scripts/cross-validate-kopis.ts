@@ -3,11 +3,11 @@ import { dirname, resolve } from "node:path";
 import ExcelJS from "exceljs";
 import { KopisClient, type KopisDetail } from "../src/kopis/client";
 
-import { DEFAULT_XLSX_PATH, SHEET7_NAME } from "../src/data/sheet7";
+import { DEFAULT_SNAPSHOT_SHEET, DEFAULT_XLSX_PATH } from "../src/data/snapshot";
 
 const CONFIG = {
   xlsxPath: DEFAULT_XLSX_PATH,
-  targetSheetName: SHEET7_NAME,
+  targetSheetName: DEFAULT_SNAPSHOT_SHEET,
   reportPath: resolve(import.meta.dir, "../data/work/cross-validation-report.json"),
   sampleSize: Number(process.env.CV_SAMPLES ?? 200),
   minIntervalMs: Number(process.env.KOPIS_MIN_INTERVAL_MS ?? 100),
@@ -18,7 +18,7 @@ const CONFIG = {
     { label: "2026-04", stdate: "20260401", eddate: "20260430" },
   ],
   allGenreWindow: { label: "2026-04-15..28", stdate: "20260415", eddate: "20260428" },
-  seed: 20260523,
+  seed: Number(process.env.CV_SEED ?? 42),
 };
 
 interface Sheet7Row {

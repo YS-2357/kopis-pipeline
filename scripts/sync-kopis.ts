@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { KopisClient, type KopisDetail, type KopisListItem } from "../src/kopis/client";
-import { DEFAULT_XLSX_PATH, isEmptyOrNone, readSheet7, rowNeedsOcr } from "../src/data/sheet7";
+import { DEFAULT_XLSX_PATH, isEmptyOrNone, readSnapshot, rowNeedsOcr } from "../src/data/snapshot";
 import { DEFAULT_DB_PATH, openStore, seedSnapshotRows } from "../src/data/store";
 
 const { values } = parseArgs({
@@ -8,7 +8,7 @@ const { values } = parseArgs({
   options: {
     "limit-existing": { type: "string" },
     "limit-incremental": { type: "string" },
-    "incremental-from": { type: "string", default: "20260523" },
+    "incremental-from": { type: "string" },
     "skip-existing": { type: "boolean", default: false },
     "skip-incremental": { type: "boolean", default: false },
     "max-seconds": { type: "string" },
@@ -21,7 +21,7 @@ const LIMIT_EXISTING = values["limit-existing"] ? Number(values["limit-existing"
 const LIMIT_INCREMENTAL = values["limit-incremental"] ? Number(values["limit-incremental"]) : null;
 const MAX_SECONDS = values["max-seconds"] ? Number(values["max-seconds"]) : null;
 const DEADLINE = MAX_SECONDS != null ? Date.now() + MAX_SECONDS * 1000 : null;
-const INCREMENTAL_FROM = values["incremental-from"]!;
+const INCREMENTAL_FROM_ARG = values["incremental-from"] ?? process.env.KOPIS_INCREMENTAL_FROM ?? "";
 const MIN_INTERVAL_MS = Number(process.env.KOPIS_MIN_INTERVAL_MS ?? 100);
 
 function formatYmd(d: Date): string {
@@ -79,8 +79,8 @@ async function main() {
   const existingCount = (db.query("SELECT COUNT(*) as c FROM performances").get() as { c: number }).c;
 
   if (existingCount === 0) {
-    console.log(`Seeding sheet 7 from ${values.xlsx}...`);
-    const rows = await readSheet7(values.xlsx);
+    console.log(`Seeding snapshot from ${values.xlsx}...`);
+    const rows = await readSnapshot(values.xlsx);
     const inserted = seedSnapshotRows(db, rows);
     console.log(`Seeded ${inserted} snapshot rows into ${values.db}`);
   } else {
@@ -95,9 +95,9 @@ async function main() {
     const pendingExisting = db
       .query(
         `SELECT mt20Id, title, "공연기간" as period, "관람연령" as age, "티켓가격" as price,
-                "출연진" as cast_col, "제작진" as crew_col
+                "출연진" as cast_col, "제작진" as crew_col, "최종수정" as modified
          FROM performances
-         WHERE row_source = 'snapshot_20260523' AND api_synced_at IS NULL
+         WHERE row_source = 'snapshot' AND api_synced_at IS NULL
          ORDER BY rowid
          ${limitSql}`,
       )
@@ -109,6 +109,7 @@ async function main() {
       price: string;
       cast_col: string;
       crew_col: string;
+      modified: string;
     }[];
 
     console.log(`Syncing ${pendingExisting.length} existing snapshot rows...`);
@@ -172,9 +173,11 @@ async function main() {
       if (!isEmptyOrNone(detail.prfage) && normText(row.age) !== normText(detail.prfage)) {
         diffs.push("관람연령");
       }
-      if (diffs.length > 0 && detail.updatedate > "2026-05-23") updatedCount += 1;
+      const rowModifiedIso = row.modified ? row.modified.slice(0, 10).replace(/\./g, "-") : "";
+      const apiModifiedIso = detail.updatedate.slice(0, 10);
+      const applyUpdates = !rowModifiedIso || apiModifiedIso > rowModifiedIso;
+      if (diffs.length > 0 && applyUpdates) updatedCount += 1;
 
-      const applyUpdates = detail.updatedate > "2026-05-23";
       updateStmt.run({
         $mt20Id: row.mt20Id,
         $title: applyUpdates && detail.prfnm ? detail.prfnm : row.title,
@@ -194,15 +197,30 @@ async function main() {
       if ((i + 1) % 25 === 0) console.log(`  existing synced ${i + 1}/${pendingExisting.length}`);
     }
     console.log(
-      `Existing sync done: ${checkedCount} checked, ${updatedCount} updated after 2026-05-23, ${notFoundCount} not found, ${errorCount} errors`,
+      `Existing sync done: ${checkedCount} checked, ${updatedCount} updated since snapshot, ${notFoundCount} not found, ${errorCount} errors`,
     );
     if (errorCount > 0) process.exitCode = 1;
   }
 
   // 2. Incremental all-genre collection (union of afterdate=from and stdate=from+1..today)
   if (!values["skip-incremental"]) {
+    const derivedFrom = (
+      db
+        .query(
+          `SELECT MAX(REPLACE(SUBSTR("최종수정", 1, 10), '.', '')) as max_ymd
+           FROM performances
+           WHERE row_source = 'snapshot' AND LENGTH("최종수정") >= 10`,
+        )
+        .get() as { max_ymd: string | null }
+    )?.max_ymd;
+    const incrementalFrom = INCREMENTAL_FROM_ARG || derivedFrom || "";
+    if (!/^\d{8}$/.test(incrementalFrom)) {
+      throw new Error(
+        `Cannot determine incremental start date (got "${incrementalFrom}"). Pass --incremental-from YYYYMMDD or set KOPIS_INCREMENTAL_FROM.`,
+      );
+    }
     const today = formatYmd(new Date());
-    const startStdate = addDays(INCREMENTAL_FROM, 1);
+    const startStdate = addDays(incrementalFrom, 1);
     const windows = build31DayWindows(startStdate, today);
     const knownIds = new Set(
       (db.query("SELECT mt20Id FROM performances").all() as { mt20Id: string }[]).map((r) => r.mt20Id),
@@ -213,7 +231,7 @@ async function main() {
     const orderedWindows = LIMIT_INCREMENTAL != null ? [...windows].reverse() : windows;
 
     console.log(
-      `Scanning ${orderedWindows.length} all-genre windows (${startStdate}..${today}, afterdate=${INCREMENTAL_FROM})...`,
+      `Scanning ${orderedWindows.length} all-genre windows (${startStdate}..${today}, afterdate=${incrementalFrom})...`,
     );
 
     for (const w of orderedWindows) {
@@ -222,7 +240,7 @@ async function main() {
         client.listPerformances({
           stdate: w.stdate,
           eddate: w.eddate,
-          afterdate: INCREMENTAL_FROM,
+          afterdate: incrementalFrom,
         }),
       ]);
       for (const item of [...byPeriod, ...byAfter]) {
@@ -262,7 +280,7 @@ async function main() {
         $period, $venue, $runtime, $age, $price,
         $cast, '', $crew, $host, $planner, $modified,
         '', '',
-        'incremental_api', $api_updated_at, '', $needs_review,
+        'incremental', $api_updated_at, '', $needs_review,
         $synced_at, $poster_url, $styurls_json, $ocr_status
       )
     `);

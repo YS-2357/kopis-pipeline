@@ -151,9 +151,9 @@ function renderHtml(): string {
       <tr><th>추가 컬럼명</th><th>적용 대상</th><th>설명 / 예시</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>row_source</code></td><td>전체</td><td><code>snapshot_20260523</code> (기존 21,764건) / <code>incremental_api</code> (5/23 이후 신규)</td></tr>
+      <tr><td><code>row_source</code></td><td>전체</td><td><code>snapshot</code> (기존 스냅샷) / <code>incremental</code> (스냅샷 이후 신규)</td></tr>
       <tr><td><code>api_updated_at</code></td><td>전체</td><td>KOPIS API <code>updatedate</code> (기존 행 수정 여부 추적)</td></tr>
-      <tr><td><code>api_diff_fields</code></td><td>기존 21,764건</td><td>5/23 이후 API에서 바뀐 필드 목록 (예: <code>공연기간</code>, <code>title</code>)</td></tr>
+      <tr><td><code>api_diff_fields</code></td><td>기존 스냅샷</td><td>스냅샷 이후 API에서 바뀐 필드 목록 (예: <code>공연기간</code>, <code>title</code>)</td></tr>
       <tr><td><code>poster_url</code></td><td>전체</td><td>KOPIS 대표 포스터 URL</td></tr>
       <tr><td><code>styurl_list</code></td><td>전체</td><td>KOPIS 상세 이미지 URL 목록 (<code>|</code> 구분)</td></tr>
       <tr><td><code>ocr_poster_text</code></td><td>전체</td><td>대표 포스터 OCR 원문</td></tr>

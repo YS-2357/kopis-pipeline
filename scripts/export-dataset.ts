@@ -2,13 +2,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import ExcelJS from "exceljs";
-import { ORIGINAL_COLUMNS } from "../src/data/sheet7";
+import { ORIGINAL_COLUMNS } from "../src/data/snapshot";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
   options: {
     "only-processed": { type: "boolean", default: false },
+    "only-changed": { type: "boolean", default: false },
+    "sheet-name": { type: "string", default: "kopis_enriched" },
     "out-dir": { type: "string", default: resolve(import.meta.dir, "../data/work/export") },
     prefix: { type: "string", default: "kopis_musical_enriched" },
     db: { type: "string", default: DEFAULT_DB_PATH },
@@ -46,7 +48,11 @@ function excelCell(val: unknown): string | number {
 
 async function main() {
   const db = openStore(values.db);
-  const where = values["only-processed"] ? "WHERE api_synced_at IS NOT NULL" : "";
+  const where = values["only-changed"]
+    ? "WHERE row_source = 'incremental' OR api_diff_fields != '' OR ocr_extract_model != ''"
+    : values["only-processed"]
+      ? "WHERE api_synced_at IS NOT NULL"
+      : "";
   const rows = db
     .query(`SELECT * FROM performances ${where} ORDER BY rowid`)
     .all() as Record<string, unknown>[];
@@ -62,9 +68,9 @@ async function main() {
   }
   writeFileSync(csvPath, `\uFEFF${csvLines.join("\n")}\n`, "utf8");
 
-  // Write XLSX via streaming writer
+  // Write a fresh standalone workbook/sheet without touching the original snapshot workbook
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: xlsxPath });
-  const ws = wb.addWorksheet("kopis_musical_enriched");
+  const ws = wb.addWorksheet(values["sheet-name"]!);
   ws.addRow(ALL_COLUMNS).commit();
   for (const r of rows) {
     ws.addRow(ALL_COLUMNS.map((c) => excelCell(r[c]))).commit();

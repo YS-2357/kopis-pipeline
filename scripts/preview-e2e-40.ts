@@ -638,8 +638,8 @@ function renderHtml(): string {
 
     const counts = {
       all: rows.length,
-      snapshot: rows.filter(r => r.row_source === "snapshot_20260523").length,
-      incremental: rows.filter(r => r.row_source === "incremental_api").length,
+      snapshot: rows.filter(r => r.row_source === "snapshot").length,
+      incremental: rows.filter(r => r.row_source === "incremental").length,
       review: rows.filter(r => r.needs_review === 1).length,
       ocr_done: rows.filter(r => r.ocr_status === "done").length,
       skipped: rows.filter(r => r.ocr_status === "skipped").length,
@@ -671,8 +671,8 @@ function renderHtml(): string {
     function getFiltered() {
       const q = state.query.trim().toLowerCase();
       return rows.filter(r => {
-        if (state.filter === "snapshot" && r.row_source !== "snapshot_20260523") return false;
-        if (state.filter === "incremental" && r.row_source !== "incremental_api") return false;
+        if (state.filter === "snapshot" && r.row_source !== "snapshot") return false;
+        if (state.filter === "incremental" && r.row_source !== "incremental") return false;
         if (state.filter === "review" && r.needs_review !== 1) return false;
         if (state.filter === "ocr_done" && r.ocr_status !== "done") return false;
         if (state.filter === "skipped" && r.ocr_status !== "skipped") return false;
@@ -718,7 +718,7 @@ function renderHtml(): string {
 
       wrap.innerHTML = list.map(r => {
         const selected = r.mt20Id === state.selectedId;
-        const srcBadge = r.row_source === "snapshot_20260523"
+        const srcBadge = r.row_source === "snapshot"
           ? '<span class="badge snap">기존</span>'
           : (r.needs_review ? '<span class="badge review">증분·검토</span>' : '<span class="badge inc">증분·뮤지컬</span>');
         const hasVal = (v) => v && v !== "없음";

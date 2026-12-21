@@ -24,17 +24,17 @@ bun install
 ```text
 src/
   kopis/client.ts            # KOPIS Open API XML 클라이언트 (10 req/s 스로틀)
-  data/sheet7.ts             # 스냅샷 XLSX 스트리밍 리더
+  data/snapshot.ts           # 스냅샷 XLSX 스트리밍 리더 (mt20Id 헤더 시트 자동 탐색)
   data/store.ts              # bun:sqlite 체크포인트 저장소
   ocr/apple-vision.ts        # macOS Apple Vision 세로 타일링 OCR 래퍼
   ocr/paddle.ts              # PaddleOCR 벤치마크용 격리 래퍼
   ocr/extract-llm.ts         # Ollama Gemma4 E4B JSON Schema 구조화 추출
   ocr/normalize-credits.ts   # 역할 오타·인명 자간·창작자/제작진 경계 정규화
 scripts/
-  sync-kopis.ts              # 1) 기존 스냅샷 변경 확인 + 5/23 이후 전 장르 증분
+  sync-kopis.ts              # 1) 기존 스냅샷 변경 확인 + 스냅샷 이후 전 장르 증분
   run-ocr.ts                 # 2) 결측 행 포스터·상세이미지 OCR (임시 이미지 즉시 삭제)
   extract-credits-llm.ts     # 3) SQLite OCR 원문 → 4개 크레딧 컬럼 구조화
-  export-dataset.ts          # 4) 수정본 CSV(UTF-8 BOM) + XLSX 내보내기
+  export-dataset.ts          # 4) 원본 미변경 · 신규 시트 CSV(UTF-8 BOM) + XLSX 내보내기
   cross-validate-kopis.ts    # 스냅샷 vs KOPIS API 교차검증
   bench-ocr.ts               # Apple Vision vs PaddleOCR 벤치마크
   verify-diff.ts             # 두 CSV 간 mt20Id 기준 diff 리포트
@@ -44,8 +44,8 @@ scripts/
 ## 실행 예시
 
 ```bash
-# 1. 기존 행 변경 확인 + 신규 전 장르 증분 (체크포인트 재개 가능)
-bun run sync -- --xlsx /path/to/snapshot.xlsx --incremental-from 20260523
+# 1. 기존 행 변경 확인 + 스냅샷 이후 신규 전 장르 증분 (체크포인트 재개 가능)
+bun run sync -- --xlsx /path/to/snapshot.xlsx
 
 # 2. 결측 있는 행만 로컬 Apple Vision OCR (4워커)
 bun run ocr -- --concurrency 4
@@ -53,7 +53,7 @@ bun run ocr -- --concurrency 4
 # 3. 로컬 Gemma4 E4B로 창작자/제작진/출연진/주최·주관 4컬럼 구조화
 bun run extract
 
-# 4. CSV + XLSX 내보내기
+# 4. 새 시트 CSV + XLSX 내보내기 (증분·변경분만 출력 시 --only-changed 추가)
 bun run export -- --prefix kopis_musical_enriched
 
 # 5. 두 CSV 결과 비교

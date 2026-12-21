@@ -6,12 +6,14 @@ import { AppleVisionOcr } from "../src/ocr/apple-vision";
 import { PaddleOcr } from "../src/ocr/paddle";
 import type { OcrEngine, OcrResult } from "../src/ocr/types";
 
-import { DEFAULT_XLSX_PATH, SHEET7_NAME } from "../src/data/sheet7";
+import { DEFAULT_SNAPSHOT_SHEET, DEFAULT_XLSX_PATH } from "../src/data/snapshot";
 
 const CONFIG = {
   xlsxPath: DEFAULT_XLSX_PATH,
-  targetSheetName: SHEET7_NAME,
-  imageDir: resolve(import.meta.dir, "../data/work/bench-images"),
+  targetSheetName: DEFAULT_SNAPSHOT_SHEET,
+  imageDir: resolve(
+    process.env.OCR_BENCH_IMAGE_DIR ?? resolve(import.meta.dir, "../tests/fixtures/bench-images"),
+  ),
   jsonOut: resolve(import.meta.dir, "../data/work/ocr-benchmark.json"),
   mdOut: resolve(import.meta.dir, "../data/work/ocr-benchmark.md"),
   targetImageCount: Number(process.env.OCR_BENCH_IMAGES ?? 20),
