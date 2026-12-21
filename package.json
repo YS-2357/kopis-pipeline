@@ -4,6 +4,7 @@
   "private": false,
   "type": "module",
   "scripts": {
+    "sync-raw": "bun run scripts/sync-raw-data.ts",
     "sync": "bun run scripts/sync-kopis.ts",
     "ocr": "bun run scripts/run-ocr.ts",
     "extract": "bun run scripts/extract-credits-llm.ts",
