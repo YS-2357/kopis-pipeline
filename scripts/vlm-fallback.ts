@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { normalizeLlmCredits } from "../ocr/normalize-credits";
+import { normalizeLlmCredits } from "../src/ocr/normalize-credits";
 
 type Provider = "luna" | "haiku" | "helium";
 

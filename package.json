@@ -8,11 +8,9 @@
     "sync": "bun run scripts/sync-kopis.ts",
     "ocr": "bun run scripts/run-ocr.ts",
     "extract": "bun run scripts/extract-credits-llm.ts",
+    "vlm-fallback": "bun run scripts/vlm-fallback.ts",
     "export": "bun run scripts/export-dataset.ts",
-    "cross-validate": "bun run scripts/cross-validate-kopis.ts",
-    "bench-ocr": "bun run scripts/bench-ocr.ts",
     "verify-diff": "bun run scripts/verify-diff.ts",
-    "preview": "bun run scripts/preview-e2e-40.ts",
     "typecheck": "bun x tsc --noEmit",
     "test": "bun test"
   },
