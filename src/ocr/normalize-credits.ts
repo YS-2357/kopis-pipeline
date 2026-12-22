@@ -19,6 +19,7 @@ const ROLE_TYPO_MAP: [RegExp, string][] = [
   [/영상\s+디자인/g, "영상디자인"],
   [/디자이네/g, "디자인"],
   [/^변곡$/g, "편곡"],
+  [/^작극$/g, "작곡"],
   [/^각색\s*연출$/g, "각색/연출"],
   [/^협력\s+연출$/g, "협력연출"],
   [/^공동\s+연출$/g, "공동연출"],
@@ -30,10 +31,10 @@ const ROLE_TYPO_MAP: [RegExp, string][] = [
 ];
 
 const CREATOR_ROLE_RE =
-  /^(?:원작|극본|극작|작가|대본|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music|Composer|Writer)(?:[·/,\s]+(?:원작|극본|극작|작가|대본|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music))*$/i;
+  /^(?:원작|극본|극작|작가|대본|구성|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music|Composer|Writer)(?:[·/,\s]+(?:원작|극본|극작|작가|대본|구성|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music))*$/i;
 
 const CREW_ROLE_RE =
-  /^(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|총괄\s*프로듀서|프로듀서|총괄기획|예술감독|총감독|제작감독|기술감독|보컬감독|음악감독|음악조감독|무대감독|무대조감독|지휘|반주|안무|안무감독|안무지도|연기지도|무술|무술감독|프로덕션무대감독|특수조명|(?:무대|조명|음향|영상|의상|분장|소품)(?:\s*(?:디자인|디자이너|감독|조감독|오퍼레이터|지도))?|(?:포스터|그래픽|웹)\s*디자인(?:어)?|드라마터그|촬영|영상촬영|포토그래퍼|제작PD|컴퍼니\s*매니저|프로젝트\s*매니저|공연매니저|제작매니저|PD|Director)(?:[·/\s&]+(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|안무|안무조감독|음악감독|무대감독|조명|음향|영상|의상|분장|소품|디자인|감독))*$/i;
+  /^(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|총괄\s*프로듀서|프로듀서|총괄기획|예술감독|총감독|제작감독|기술감독|보컬감독|음악감독|음악조감독|무대감독|무대조감독|지휘|반주|안무|안무감독|안무지도|연기지도|무술|무술감독|프로덕션무대감독|특수조명|(?:무대|조명|음향|영상|의상|분장|소품)(?:\s*(?:디자인|디자이너|감독|조감독|오퍼레이터|지도))?|(?:포스터|그래픽|웹)\s*디자인(?:어)?|드라마터그|촬영|영상촬영|포토그래퍼|제작PD|컴퍼니\s*매니저|프로젝트\s*매니저|공연매니저|제작매니저|PD|Director)(?:[·/\s&]+(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|안무|안무조감독|음악감독|무대감독|조명|음향|영상|의상|분장|소품|(?:무대|조명|음향|영상|의상|분장|소품)\s*(?:디자인|디자이너|감독)|디자인|감독))*$/i;
 
 function isNoneValue(s: string): boolean {
   const t = s.replace(/\s+/g, " ").trim();
@@ -117,7 +118,7 @@ function splitEntries(raw: string, expandCompoundRoles = false): string[] {
 }
 
 const PLACEHOLDER_ROLE_RE = /^(?:배역명|배역|역할)$/i;
-const PLACEHOLDER_VALUE_RE = /^(?:배우명|이름)$/i;
+const PLACEHOLDER_VALUE_RE = /^(?:배우명|이름|배역명\s*없음|배우명\s*없음)$/i;
 const MAX_CAST_ROLE_LEN = 25;
 
 function normalizeEntry(
@@ -128,6 +129,14 @@ function normalizeEntry(
   if (colonIdx > 0) {
     let role = normalizeRoleLabel(entry.slice(0, colonIdx));
     let valPart = entry.slice(colonIdx + 1).trim();
+    if (!valPart) {
+      // Bare trailing colon (e.g. "MC보이:") — keep non-role token in cast, drop empty credit role
+      if (kind === "cast" && role && !PLACEHOLDER_ROLE_RE.test(role) && !isNoneValue(role)) {
+        const fixed = fixKoreanNameSpacing(role);
+        return { role: null, value: fixed, formatted: fixed };
+      }
+      return null;
+    }
     if (isNoneValue(valPart) || PLACEHOLDER_VALUE_RE.test(valPart)) return null;
 
     // Flip inverted "person:role" entries in creator/crew (e.g., "김민정:연출", "김태훈:작/연출")

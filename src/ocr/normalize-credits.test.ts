@@ -111,4 +111,17 @@ describe("normalizeLlmCredits", () => {
     );
     expect(out.ocr_cast).toBe("석대:홍길동, 배지은");
   });
+
+  test("handles 배역명 없음, 작극 typo, 구성/연출, 의상/소품디자인, and trailing colons", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator: "작극:전상헌, 구성/연출:김철수, 의상/소품디자인:이영희",
+      ocr_crew: "연출:",
+      ocr_cast: "MILK:배역명 없음, MC보이:, 세종:정상윤",
+      ocr_organizer: "없음",
+    });
+
+    expect(out.ocr_creator).toBe("작곡:전상헌, 구성:김철수");
+    expect(out.ocr_crew).toBe("연출:김철수, 의상/소품디자인:이영희");
+    expect(out.ocr_cast).toBe("MC보이, 세종:정상윤");
+  });
 });
