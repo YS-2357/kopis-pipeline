@@ -124,4 +124,17 @@ describe("normalizeLlmCredits", () => {
     expect(out.ocr_crew).toBe("연출:김철수, 의상/소품디자인:이영희");
     expect(out.ocr_cast).toBe("MC보이, 세종:정상윤");
   });
+
+  test("reroutes unambiguous crew/band roles out of cast into crew and strips leading OCR noise", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator: "없음",
+      ocr_crew: "없음",
+      ocr_cast: "칼라스:정하은, 안무감독:안선영, 피아노:김유경, 신타이저:황경아, 홍보팀:함희경",
+      ocr_organizer: "주최:% 유성군, 주관:홍성군",
+    });
+
+    expect(out.ocr_cast).toBe("칼라스:정하은");
+    expect(out.ocr_crew).toBe("안무감독:안선영, 피아노:김유경, 신디사이저:황경아, 홍보팀:함희경");
+    expect(out.ocr_organizer).toBe("주최:유성군, 주관:홍성군");
+  });
 });

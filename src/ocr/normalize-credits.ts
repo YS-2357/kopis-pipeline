@@ -25,6 +25,7 @@ const ROLE_TYPO_MAP: [RegExp, string][] = [
   [/^공동\s+연출$/g, "공동연출"],
   [/^제작\s+감독$/g, "제작감독"],
   [/^주회$/g, "주최"],
+  [/^신타이저$/g, "신디사이저"],
   [/^대본\.\s*작사$/g, "대본/작사"],
   [/^작사\.\s*연출$/g, "작사/연출"],
   [/^안무\.\s*움직임연출$/g, "안무/움직임연출"],
@@ -34,7 +35,11 @@ const CREATOR_ROLE_RE =
   /^(?:원작|극본|극작|작가|대본|구성|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music|Composer|Writer)(?:[·/,\s]+(?:원작|극본|극작|작가|대본|구성|각색|윤색|작사|작곡|편곡|작|Book|Lyrics|Music))*$/i;
 
 const CREW_ROLE_RE =
-  /^(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|총괄\s*프로듀서|프로듀서|총괄기획|예술감독|총감독|제작감독|기술감독|보컬감독|음악감독|음악조감독|무대감독|무대조감독|지휘|반주|안무|안무감독|안무지도|연기지도|무술|무술감독|프로덕션무대감독|특수조명|(?:무대|조명|음향|영상|의상|분장|소품)(?:\s*(?:디자인|디자이너|감독|조감독|오퍼레이터|지도))?|(?:포스터|그래픽|웹)\s*디자인(?:어)?|드라마터그|촬영|영상촬영|포토그래퍼|제작PD|컴퍼니\s*매니저|프로젝트\s*매니저|공연매니저|제작매니저|PD|Director)(?:[·/\s&]+(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|안무|안무조감독|음악감독|무대감독|조명|음향|영상|의상|분장|소품|(?:무대|조명|음향|영상|의상|분장|소품)\s*(?:디자인|디자이너|감독)|디자인|감독))*$/i;
+  /^(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|총괄\s*프로듀서|프로듀서|총괄기획|예술감독|총감독|제작감독|기술감독|보컬감독|음악감독|음악조감독|무대감독|무대조감독|지휘|연주|반주|피아노|바이올린|첼로|비올라|플루트|클라리넷|트럼펫|색소폰|기타|베이스|드럼|키보드|신디사이저|퍼커션|안무|안무감독|안무지도|연기지도|무술|무술감독|프로덕션무대감독|특수조명|홍보팀?|(?:무대|조명|음향|영상|의상|분장|소품)(?:\s*(?:디자인|디자이너|감독|조감독|오퍼레이터|지도))?|(?:포스터|그래픽|웹)\s*디자인(?:어)?|드라마터그|촬영|영상촬영|포토그래퍼|제작PD|컴퍼니\s*매니저|프로젝트\s*매니저|공연매니저|제작매니저|PD|Director)(?:[·/\s&]+(?:총?연출|연출|조연출|공동\s*연출|협력\s*연출|움직임연출|안무|안무조감독|음악감독|무대감독|조명|음향|영상|의상|분장|소품|(?:무대|조명|음향|영상|의상|분장|소품)\s*(?:디자인|디자이너|감독)|디자인|감독))*$/i;
+
+// Unambiguous crew/band roles that should be rerouted out of ocr_cast into ocr_crew
+const CAST_TO_CREW_ROLE_RE =
+  /^(?:총?연출|연출|조연출|공동연출|협력연출|총괄프로듀서|프로듀서|예술감독|총감독|제작감독|기술감독|보컬감독|음악감독|무대감독|안무감독|지휘|연주|반주|피아노|바이올린|첼로|비올라|플루트|클라리넷|트럼펫|색소폰|기타|베이스|드럼|키보드|신디사이저|퍼커션|홍보팀|(?:무대|조명|음향|영상|의상|분장|소품|포스터|그래픽)\s*디자인(?:어)?)$/i;
 
 function isNoneValue(s: string): boolean {
   const t = s.replace(/\s+/g, " ").trim();
@@ -128,7 +133,10 @@ function normalizeEntry(
   const colonIdx = entry.indexOf(":");
   if (colonIdx > 0) {
     let role = normalizeRoleLabel(entry.slice(0, colonIdx));
-    let valPart = entry.slice(colonIdx + 1).trim();
+    let valPart = entry
+      .slice(colonIdx + 1)
+      .replace(/^[%|•·]+\s*/, "")
+      .trim();
     if (!valPart) {
       // Bare trailing colon (e.g. "MC보이:") — keep non-role token in cast, drop empty credit role
       if (kind === "cast" && role && !PLACEHOLDER_ROLE_RE.test(role) && !isNoneValue(role)) {
@@ -231,7 +239,7 @@ export function normalizeLlmCredits(raw: RawLlmCredits): RawLlmCredits {
     routeCreatorOrCrew(parsed, "crew", creators, crews);
   }
 
-  const parsedCasts = splitEntries(raw.ocr_cast)
+  const parsedCastsAll = splitEntries(raw.ocr_cast)
     .map((e) => normalizeEntry(e, "cast"))
     .filter((p): p is NonNullable<typeof p> => p !== null)
     .map((p) =>
@@ -239,6 +247,14 @@ export function normalizeLlmCredits(raw: RawLlmCredits): RawLlmCredits {
         ? { role: null, value: p.value, formatted: p.value }
         : p,
     );
+  const parsedCasts: typeof parsedCastsAll = [];
+  for (const p of parsedCastsAll) {
+    if (p.role && CAST_TO_CREW_ROLE_RE.test(p.role)) {
+      crews.push(p.formatted);
+    } else {
+      parsedCasts.push(p);
+    }
+  }
   const roledActors = new Set<string>();
   for (const p of parsedCasts) {
     if (p.role === null) continue;
