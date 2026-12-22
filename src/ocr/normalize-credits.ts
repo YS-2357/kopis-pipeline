@@ -122,8 +122,10 @@ function splitEntries(raw: string, expandCompoundRoles = false): string[] {
   return parts;
 }
 
-const PLACEHOLDER_ROLE_RE = /^(?:배역명|배역|역할)$/i;
+const PLACEHOLDER_ROLE_RE = /^(?:배역명|배역|역할|배우명)$/i;
 const PLACEHOLDER_VALUE_RE = /^(?:배우명|이름|배역명\s*없음|배우명\s*없음)$/i;
+const DATE_CAST_ROLE_RE =
+  /^(?:(?:\d{4}\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}\s*일?(?:\s*\([월화수목금토일]\))?|\d{1,2}시(?:\s*\d{1,2}분)?)$/;
 const MAX_CAST_ROLE_LEN = 25;
 
 function normalizeEntry(
@@ -165,7 +167,7 @@ function normalizeEntry(
     }
     if (kind === "cast") {
       const fixedRole = fixKoreanNameSpacing(role);
-      if (fixedRole.length > MAX_CAST_ROLE_LEN) {
+      if (fixedRole.length > MAX_CAST_ROLE_LEN || DATE_CAST_ROLE_RE.test(fixedRole)) {
         return { role: null, value: fixedVal, formatted: fixedVal };
       }
       return { role: fixedRole, value: fixedVal, formatted: `${fixedRole}:${fixedVal}` };

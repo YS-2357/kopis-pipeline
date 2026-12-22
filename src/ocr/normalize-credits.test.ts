@@ -85,12 +85,12 @@ describe("normalizeLlmCredits", () => {
     const out = normalizeLlmCredits({
       ocr_creator: "역할:이름, 극본:김선미",
       ocr_crew: "없음",
-      ocr_cast: "배역명:고유진, 배역명:배우명, 배역:박한근, 세종:정상윤",
+      ocr_cast: "배역명:고유진, 배역명:배우명, 배우명:이상현, 12월25일:최세란, 12/26(금):김철수, 배역:박한근, 세종:정상윤",
       ocr_organizer: "없음",
     });
 
     expect(out.ocr_creator).toBe("극본:김선미");
-    expect(out.ocr_cast).toBe("고유진, 박한근, 세종:정상윤");
+    expect(out.ocr_cast).toBe("고유진, 이상현, 최세란, 김철수, 박한근, 세종:정상윤");
   });
 
   test("handles spaced/bullet/glued compound roles, flipped name:role in creator/crew, spaced role keys, and long synopsis cast roles", () => {
