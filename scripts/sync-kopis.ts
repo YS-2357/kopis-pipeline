@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { KopisClient, type KopisDetail, type KopisListItem } from "../src/kopis/client";
-import { DEFAULT_XLSX_PATH, isEmptyOrNone, readSnapshot, rowNeedsOcr } from "../src/data/snapshot";
+import { DEFAULT_XLSX_PATH, isEmptyOrNone, readSnapshot } from "../src/data/snapshot";
 import { DEFAULT_DB_PATH, openStore, seedSnapshotRows } from "../src/data/store";
 
 const { values } = parseArgs({
@@ -323,13 +323,6 @@ async function main() {
       const isMusical = detail.genrenm === "뮤지컬";
       const host = formatHost(detail);
       const planner = formatPlanner(detail);
-      const needsOcr = rowNeedsOcr({
-        창작자: "",
-        출연진: detail.prfcast,
-        제작진: detail.prfcrew,
-        "주최·주관": host,
-        "기획·제작": planner,
-      });
 
       const res = insertInc.run({
         $mt20Id: detail.mt20id,
@@ -353,7 +346,7 @@ async function main() {
         $synced_at: new Date().toISOString(),
         $poster_url: detail.poster,
         $styurls_json: JSON.stringify(detail.styurls),
-        $ocr_status: needsOcr ? "pending" : "skipped",
+        $ocr_status: "pending",
       });
       if (res.changes > 0) insertedInc += 1;
     }

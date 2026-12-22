@@ -2,7 +2,6 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { SnapshotRow } from "./snapshot";
-import { rowNeedsOcr } from "./snapshot";
 
 export const DEFAULT_DB_PATH = resolve(
   process.env.KOPIS_DB_PATH ?? resolve(import.meta.dir, "../../data/work/kopis.sqlite"),
@@ -147,7 +146,7 @@ export function seedSnapshotRows(db: Database, rows: SnapshotRow[]): number {
         $modified: r.최종수정,
         $title_normalized: r.title_normalized,
         $Criteria: r.Criteria,
-        $ocr_status: rowNeedsOcr(r) ? "pending" : "skipped",
+        $ocr_status: "pending",
       });
       if (res.changes > 0) inserted += 1;
     }
