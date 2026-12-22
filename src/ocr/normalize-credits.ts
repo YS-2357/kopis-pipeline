@@ -123,7 +123,7 @@ function splitEntries(raw: string, expandCompoundRoles = false): string[] {
 }
 
 const PLACEHOLDER_ROLE_RE = /^(?:배역명|배역|역할|배우명)$/i;
-const PLACEHOLDER_VALUE_RE = /^(?:배우명|이름|배역명\s*없음|배우명\s*없음)$/i;
+const PLACEHOLDER_VALUE_RE = /^(?:배우명(?:\s*(?:없음|미표기|확인\s*불가))?|이름|배역명\s*없음|미표기|확인\s*불가)$/i;
 const DATE_CAST_ROLE_RE =
   /^(?:(?:\d{4}\s*[년./-]\s*)?\d{1,2}\s*[월./-]\s*\d{1,2}\s*일?(?:\s*\([월화수목금토일]\))?|\d{1,2}시(?:\s*\d{1,2}분)?)$/;
 const MAX_CAST_ROLE_LEN = 25;
@@ -138,6 +138,7 @@ function normalizeEntry(
     let valPart = entry
       .slice(colonIdx + 1)
       .replace(/^[%|•·]+\s*/, "")
+      .replace(/:+$/, "")
       .trim();
     if (!valPart) {
       // Bare trailing colon (e.g. "MC보이:") — keep non-role token in cast, drop empty credit role

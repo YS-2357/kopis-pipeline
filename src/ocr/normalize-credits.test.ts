@@ -137,4 +137,15 @@ describe("normalizeLlmCredits", () => {
     expect(out.ocr_crew).toBe("안무감독:안선영, 피아노:김유경, 신디사이저:황경아, 홍보팀:함희경");
     expect(out.ocr_organizer).toBe("주최:유성군, 주관:홍성군");
   });
+
+  test("strips 배우명 미표기/확인 불가 placeholders and trailing colons on cast values", () => {
+    const out = normalizeLlmCredits({
+      ocr_creator: "없음",
+      ocr_crew: "없음",
+      ocr_cast: "덕지:배우명 미표기, 엘사:배우명 확인 불가, 건들보이:MC보이:, 1뭉치:망치:",
+      ocr_organizer: "없음",
+    });
+
+    expect(out.ocr_cast).toBe("건들보이:MC보이, 1뭉치:망치");
+  });
 });
