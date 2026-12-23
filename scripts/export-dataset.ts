@@ -4,12 +4,14 @@ import { parseArgs } from "node:util";
 import ExcelJS from "exceljs";
 import { DEFAULT_XLSX_PATH, ORIGINAL_COLUMNS } from "../src/data/snapshot";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
+import { SYNOPSIS_TARGET_WHERE_SQL } from "../src/data/synopsis-target";
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
   options: {
     "only-processed": { type: "boolean", default: false },
     "only-changed": { type: "boolean", default: false },
+    "only-synopsis-target": { type: "boolean", default: false },
     "sheet-name": { type: "string", default: "kopis_enriched" },
     "out-dir": { type: "string", default: resolve(import.meta.dir, "../data/work/export") },
     prefix: { type: "string", default: "kopis_musical_enriched" },
@@ -29,6 +31,8 @@ const ADDED_COLUMNS = [
   "ocr_confidence",
   "ocr_engine",
   "ocr_extract_model",
+  "ocr_synopsis",
+  "ocr_synopsis_model",
 ] as const;
 
 const ALL_COLUMNS = [...ORIGINAL_COLUMNS, ...ADDED_COLUMNS];
@@ -48,11 +52,13 @@ function excelCell(val: unknown): string | number {
 
 async function main() {
   const db = openStore(values.db);
-  const where = values["only-changed"]
-    ? "WHERE row_source = 'incremental' OR api_diff_fields != '' OR ocr_extract_model != ''"
-    : values["only-processed"]
-      ? "WHERE api_synced_at IS NOT NULL"
-      : "";
+  const where = values["only-synopsis-target"]
+    ? `WHERE ${SYNOPSIS_TARGET_WHERE_SQL}`
+    : values["only-changed"]
+      ? "WHERE row_source = 'incremental' OR api_diff_fields != '' OR ocr_extract_model != ''"
+      : values["only-processed"]
+        ? "WHERE api_synced_at IS NOT NULL"
+        : "";
   const rows = db
     .query(`SELECT * FROM performances ${where} ORDER BY rowid`)
     .all() as Record<string, unknown>[];

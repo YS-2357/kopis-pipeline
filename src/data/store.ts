@@ -26,6 +26,8 @@ export interface PerformanceRecord extends SnapshotRow {
   ocr_confidence: number | null;
   ocr_engine: string;
   ocr_extract_model: string;
+  ocr_synopsis: string;
+  ocr_synopsis_model: string;
 }
 
 function ensureColumn(db: Database, table: string, col: string, ddl: string): void {
@@ -98,6 +100,8 @@ export function openStore(dbPath: string = DEFAULT_DB_PATH): Database {
   ensureColumn(db, "performances", "ocr_creator", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "performances", "ocr_crew", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "performances", "ocr_extract_model", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "performances", "ocr_synopsis", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "performances", "ocr_synopsis_model", "TEXT NOT NULL DEFAULT ''");
 
   // Normalize legacy date-suffixed row_source values in existing checkpoint DBs
   db.exec(`
