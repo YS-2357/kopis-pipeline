@@ -5,6 +5,12 @@
 - Write new code in TypeScript and run it with Bun.
 - Run `bun run typecheck && bun test` before committing.
 
+## Single-Owner Contracts
+
+- Multi-provider VLM CLI calls and work-stealing queues live only in `src/ocr/vlm-providers.ts` (enforced by `src/ocr/vlm-providers.test.ts`).
+- Synopsis target `Criteria` filtering lives only in `src/data/synopsis-target.ts` (enforced by `src/data/pipeline-invariants.test.ts`).
+- Synopsis label taxonomy, alias mapping, and `라벨:원문` formatting live only in `src/ocr/normalize-synopsis.ts` (enforced by `src/ocr/normalize-synopsis.test.ts`).
+
 ## Security & API Limits
 
 - Read `KOPIS_API_KEY` from `.env` (Bun auto-loads `.env`). Never print, log, or commit the key or any request URL containing `service=`.

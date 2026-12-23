@@ -9,7 +9,7 @@ description: Technical reference, SQLite schema, and operating playbook for the 
 ## References
 
 * [Pipeline Architecture](references/pipeline-architecture.md) - End-to-end architecture, throttling, retry, and credit-normalization contracts for the four-stage KOPIS enrichment pipeline.
-* [OCR, LLM, and VLM Architecture Decisions (ADR Summary)](adrs/ocr-llm-vlm-decisions.md) - Benchmark rationale, local Gemma4 concurrency tuning, 3-provider VLM fallback, full-coverage OCR policy, and final 21,919-row execution metrics.
+* [OCR, LLM, and VLM Architecture Decisions (ADR Summary)](adrs/ocr-llm-vlm-decisions.md) - Benchmark rationale, local Gemma4 concurrency tuning, shared multi-provider VLM runner, full-coverage OCR policy, credit (21,919 rows) and synopsis (4,929 rows) execution metrics.
 
 ## Tables
 

@@ -37,7 +37,8 @@ Snapshot seeding uses `readSnapshot`, which reads `KOPIS_SNAPSHOT_SHEET` when se
 | `ocr_status` | `TEXT` | `pending`, `skipped`, `done`, or `error`.[^store-module] |
 | `ocr_creator`, `ocr_crew`, `ocr_cast`, `ocr_organizer` | `TEXT` | Structured credits extracted by Ollama and normalized.[^store-module] |
 | `ocr_confidence` | `REAL` | Mean Apple Vision confidence across images for the performance.[^store-module] |
-| `ocr_engine`, `ocr_extract_model` | `TEXT` | OCR engine tag and Ollama model tag used for extraction.[^store-module] |
+| `ocr_engine`, `ocr_extract_model` | `TEXT` | OCR engine tag and model tag used for credit extraction.[^store-module] |
+| `ocr_synopsis`, `ocr_synopsis_model` | `TEXT` | Label-prefixed verbatim synopsis/descriptive text (`라벨:원문` lines or `없음`) and VLM model tag for synopsis target rows.[^store-module] |
 
 ## `ocr_images`
 

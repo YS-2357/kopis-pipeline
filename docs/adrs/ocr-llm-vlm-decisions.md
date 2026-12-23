@@ -22,6 +22,18 @@ sources:
   - id: store-ts
     resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/data/store.ts
     title: SQLite Checkpoint Store
+  - id: vlm-providers
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/ocr/vlm-providers.ts
+    title: Shared Multi-Provider VLM Runner
+  - id: normalize-synopsis
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/ocr/normalize-synopsis.ts
+    title: Synopsis Taxonomy and Deterministic Normalizer
+  - id: synopsis-target
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/data/synopsis-target.ts
+    title: Synopsis Target Criteria Filter
+  - id: extract-synopsis-vlm
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/extract-synopsis-vlm.ts
+    title: VLM Synopsis Extraction Runner
 ---
 
 이 문서는 초기 벤치마크 스크립트, 40건 E2E 샘플 산출물, 실행 로그를 정리하면서 남긴 핵심 아키텍처 결정(ADR)과 최종 전수 실행 실측 요약입니다. 전체 구조는 [Pipeline Architecture](../references/pipeline-architecture.md)를 참조합니다.
@@ -62,3 +74,34 @@ sources:
 
 - 전수 불변식 검증(21,919건): 미추출 0건, 플레이스홀더 누출 0건, 끝 콜론 0건.
 - 3사 VLM 폴백 영구 실패 0건 (`vlm-fallback-results.jsonl` 1,181건 전원 SQLite 반영 완료).[^vlm-fallback]
+
+## ADR-004: 다중 프로바이더 VLM 시놉시스 추출 및 단일 소유자 런너
+
+- **배경**: 선별 대상 공연(`Criteria` 지정 라벨 + 미분류 공백 + 증분 행, 총 4,929건)에 대해 포스터·상세이미지의 시놉시스·작품소개·홍보문구를 원문 그대로 보존하면서 유형별로 구별해 단일 컬럼(`ocr_synopsis`)에 적재할 필요가 있었습니다.
+- **결정**:
+  1. **단일 원천 필터 (`synopsis-target.ts`)**: 추출 스크립트와 내보내기 스크립트(`export-dataset.ts --only-synopsis-target`)가 동일한 `SYNOPSIS_TARGET_WHERE_SQL`을 참조해 대상 4,929건(원본 시트 오타 라벨 `included_origianl` 54건 포함)의 불일치를 차단합니다.[^synopsis-target]
+  2. **구조화 JSON 스키마 + 결정적 정규화 (`normalize-synopsis.ts`)**: 각 VLM은 자유 문자열 대신 `{ entries: [{ label, text }], new_labels: string[] }` 구조화 JSON을 반환하고, 결정적 정규화기가 12개 표준 라벨(`시놉시스`, `줄거리`, `작품소개`, `작품배경`, `기획의도`, `캐릭터소개`, `관전포인트`, `원작소개`, `넘버소개`, `단체소개`, `창작진소개`, `홍보문구`)로 별칭을 통합한 뒤 `라벨:원문` 줄바꿈 형식으로 출력합니다. 리포트(`--report`)와 DB 반영(`--apply`) 모두 동일한 `renormalizeSynopsisText`를 통과하며, `--apply`는 기존 크레딧 컬럼을 수정하지 않고 `ocr_synopsis`, `ocr_synopsis_model`만 갱신합니다.[^normalize-synopsis] [^extract-synopsis-vlm] [^store-ts]
+  3. **다중 프로바이더 단일 소유자 런너 (`vlm-providers.ts`)**: `vlm-fallback.ts`와 `extract-synopsis-vlm.ts`가 공유하는 프로바이더 레지스트리(`luna`, `haiku`, `helium`, `sonnet`), 이미지 다운로드, CLI 호출, 작업 훔치기(work-stealing) 큐(`inFlight > 0` 종료 대기 및 5연속 오류 자동 일시정지)를 단일 모듈로 통합했습니다.[^vlm-providers]
+
+### 시놉시스 전수 실행 실측 (4,929건)
+
+| 프로바이더 (모델) | 처리 건수 | 비율 | 평균 지연 |
+|---|---:|---:|---:|
+| `luna` (`gpt-6-luna`) | 2,104 | 42.7% | 31.9s |
+| `helium` (`gemini-helium-low`) | 2,093 | 42.5% | 31.5s |
+| `haiku` (`haiku`) | 619 | 12.6% | 23.9s |
+| `sonnet` (`claude-sonnet-5-5-low`) | 113 | 2.3% | 18.8s |
+| **합계** | **4,929** | **100.0%** | **영구 실패 0건** |
+
+- **추출 커버리지**: 유효 추출 4,589건(93.1%), `"없음"` 340건(6.9%), 기존 21,919건 크레딧 컬럼 무변경.
+- **표준 라벨 수렴도**: 12개 표준 라벨이 전체 추출 항목 18,539건 중 18,457건(99.6%) 커버 (`홍보문구` 7,290, `시놉시스` 3,298, `작품소개` 2,793, `캐릭터소개` 2,026 등).[^extract-synopsis-vlm]
+
+[^vision-ocr]: Apple Vision OCR Wrapper (`/src/ocr/apple-vision.ts`)
+[^extract-llm]: Ollama Gemma4 Credit Extractor (`/src/ocr/extract-llm.ts`)
+[^vlm-fallback]: 3-Provider VLM Fallback Runner (`/scripts/vlm-fallback.ts`)
+[^normalize-credits]: Deterministic Credit Normalizer (`/src/ocr/normalize-credits.ts`)
+[^store-ts]: SQLite Checkpoint Store (`/src/data/store.ts`)
+[^vlm-providers]: Shared Multi-Provider VLM Runner (`/src/ocr/vlm-providers.ts`)
+[^normalize-synopsis]: Synopsis Taxonomy and Deterministic Normalizer (`/src/ocr/normalize-synopsis.ts`)
+[^synopsis-target]: Synopsis Target Criteria Filter (`/src/data/synopsis-target.ts`)
+[^extract-synopsis-vlm]: VLM Synopsis Extraction Runner (`/scripts/extract-synopsis-vlm.ts`)
