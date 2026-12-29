@@ -47,7 +47,7 @@ scripts/
   extract-synopsis-vlm.ts    # 5) 대상 공연 시놉시스·소개 문구 추출 및 SQLite 반영
   export-dataset.ts          # 6) 원본 미변경 · 신규 시트 CSV(UTF-8 BOM) + XLSX 내보내기
   build-actors.ts            # 배우 명단 테이블 재생성
-  export-actors.ts           # 배우 이름 통합문서에 없는 배우 추가
+  export-actors.ts           # 배우 이름 통합문서에 빠진 배우와 출연작 추가
   verify-diff.ts             # 두 CSV 간 mt20Id 기준 diff 리포트
 ```
 
