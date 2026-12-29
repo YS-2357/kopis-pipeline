@@ -2,7 +2,7 @@
 
 ## 2026-12-29
 
-- Added the actor list tables, search batch scripts, and export, documented in [Performances SQLite Store](tables/performances.md) and [Run and Audit Playbook](playbooks/run-and-audit.md).
+- Added the actor list tables, per-person split, and workbook export, documented in [Performances SQLite Store](tables/performances.md) and [Run and Audit Playbook](playbooks/run-and-audit.md).
 
 ## 2026-12-22
 

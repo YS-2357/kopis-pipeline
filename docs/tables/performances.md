@@ -65,17 +65,14 @@ Derived rows; `scripts/build-actors.ts` rebuilds the whole table.[^actor-store]
 | `name`, `mt20Id`, `source` | `TEXT` (`PRIMARY KEY`) | Actor name, performance ID, and origin: `kopis` (`출연진`) or `poster` (`ocr_cast`).[^store-module] |
 | `role` | `TEXT` | Comma-separated roles from the poster; empty for `kopis`.[^actor-store] |
 
-## `actor_searches`
+## `actor_persons`
 
-One validated web-search result per name and provider. Rebuilding `actor_credits` does not change it.[^actor-store]
+Performances of each known person, only for names that several people share. Rebuilding `actor_credits` does not change it.[^actor-store]
 
 | Column | Type | Meaning |
 |---|---|---|
-| `name`, `provider` | `TEXT` (`PRIMARY KEY`) | Actor name and the provider account that searched it.[^store-module] |
-| `model` | `TEXT` | Model that searched it.[^store-module] |
-| `verdict` | `TEXT` | `single`, `multiple`, or `unknown`.[^store-module] |
-| `persons_json` | `TEXT` | Persons found, each with description, English name, performance IDs, and source URLs.[^store-module] |
-| `searched_at` | `TEXT` | ISO timestamp of the import.[^store-module] |
+| `name`, `mt20Id` | `TEXT` (`PRIMARY KEY`) | Shared actor name and performance ID.[^store-module] |
+| `person` | `TEXT` | Identifier that separates the people who share the name.[^store-module] |
 
 [^store-module]: SQLite Checkpoint Store Module (`/src/data/store.ts`)
 [^snapshot-module]: Snapshot XLSX Reader Module (`/src/data/snapshot.ts`)

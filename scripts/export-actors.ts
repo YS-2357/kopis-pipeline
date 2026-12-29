@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import ExcelJS from "exceljs";
-import { loadActorWorks } from "../src/actors/actor-store";
+import { type ActorWork, loadActorPersons, loadActorWorks } from "../src/actors/actor-store";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
 
 const { values } = parseArgs({
@@ -46,20 +46,26 @@ const kept = rows.length;
 
 const db = openStore(values.db);
 const works = loadActorWorks(db);
+const persons = loadActorPersons(db);
 const kopisNames = db.query("SELECT DISTINCT name FROM actor_credits WHERE source = 'kopis'").all() as { name: string }[];
 db.close();
-const present = new Set(rows.map((r) => r.name));
-for (const { name } of kopisNames) {
-  if (present.has(name)) continue;
+
+function addRow(name: string, actorWorks: ActorWork[]): void {
   const cells: Cells = plainStyles.map((style) => ({ value: null, style }));
   cells[nameColumn - 1]!.value = name;
   if (!/[가-힣]/.test(name)) cells[column.get("English Name")! - 1]!.value = name;
-  const roles = works.get(name)!.map((w) => (w.roles ? `${w.title} (${w.roles})` : w.title));
+  const roles = actorWorks.map((w) => (w.roles ? `${w.title} (${w.roles})` : w.title));
   cells[column.get("배역(참고)")! - 1] = {
     value: roles.join(" ; "),
     style: { ...plainStyles[column.get("배역(참고)")! - 1], alignment: { vertical: "top", wrapText: false } },
   };
   rows.push({ name, cells });
+}
+
+const present = new Set(rows.map((r) => r.name));
+for (const { name } of kopisNames) {
+  const known = persons.get(name) ?? (present.has(name) ? [] : [works.get(name)!]);
+  for (const actorWorks of known) addRow(name, actorWorks);
 }
 rows.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 

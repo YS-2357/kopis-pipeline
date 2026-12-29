@@ -22,9 +22,12 @@ sources:
   - id: export-script
     resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/export-dataset.ts
     title: CSV and XLSX Exporter
-  - id: search-actors
-    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/search-actors.ts
-    title: Actor Search Batch Script
+  - id: build-actors
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/build-actors.ts
+    title: Actor Credit Builder
+  - id: export-actors
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/export-actors.ts
+    title: Actor Workbook Exporter
 ---
 
 Use this playbook to run `kopis-pipeline` locally without violating KOPIS rate limits, leaking credentials, or mutating source workbooks. For architecture details, see [Pipeline Architecture](../references/pipeline-architecture.md).
@@ -74,17 +77,14 @@ bun run export -- --prefix kopis_musical_enriched
 
 Both commands write a new CSV (UTF-8 BOM) and XLSX sheet without modifying the original snapshot workbook.[^export-script]
 
-## 5. Build, Search, and Export the Actor List
+## 5. Build and Export the Actor List
 
 ```bash
 bun run build-actors
-bun run search-actors prepare --provider <account> --names <name,name> --file <batch.json>
-# A lane started with `yskit dispatch` reads the batch and writes <results.json>.
-bun run search-actors import --provider <account> --model <model> --batch <batch.json> --file <results.json>
 bun run export-actors --template <names.xlsx> --out <result.xlsx>
 ```
 
-`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist. `export-actors` copies the workbook given with `--template`, keeps its rows, and adds the KOPIS-listed names it lacks. People who share a name share a row; the role column lists each work and role so a person can tell them apart. `prepare` skips names that the provider already searched. `import` saves valid results and exits nonzero when any result is missing or malformed.[^search-actors]
+`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist.[^build-actors] `export-actors` copies the workbook given with `--template`, keeps its rows, and adds the KOPIS-listed names it lacks. A name in `actor_persons` gets one row per person with that person's known works; performances that match no person are left out. Every other shared name stays in one row.[^export-actors]
 
 ## 6. Pre-Commit Verification
 
@@ -97,4 +97,5 @@ bun run typecheck && bun test
 [^env-example]: Environment Configuration Example (`/.env.example`)
 [^extract-script]: LLM Credit Extraction Runner (`/scripts/extract-credits-llm.ts`)
 [^export-script]: CSV and XLSX Exporter (`/scripts/export-dataset.ts`)
-[^search-actors]: Actor Search Batch Script (`/scripts/search-actors.ts`)
+[^build-actors]: Actor Credit Builder (`/scripts/build-actors.ts`)
+[^export-actors]: Actor Workbook Exporter (`/scripts/export-actors.ts`)
