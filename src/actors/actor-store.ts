@@ -111,6 +111,14 @@ export function loadActorPersons(db: Database): Map<string, ActorWork[][]> {
   );
 }
 
+/** Works of shared names that no known person is linked to yet. */
+export function loadUnassignedWorks(db: Database): Map<string, ActorWork[]> {
+  const join = `LEFT JOIN actor_persons a USING (name, mt20Id)
+       WHERE a.person IS NULL AND c.name IN (SELECT name FROM actor_persons)`;
+  const byName = Map.groupBy(creditRows(db, "''", join), (r) => r.name);
+  return new Map(Array.from(byName, ([name, rows]) => [name, groupWorks(rows)]));
+}
+
 function formatWork(work: ActorWork): string {
   return work.roles ? `${work.title} (${work.roles})` : work.title;
 }

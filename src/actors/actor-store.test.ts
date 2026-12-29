@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openStore } from "../data/store";
-import { appendWorks, findPersonByRole, damagedPerformanceIds, loadActorPersons, loadActorWorks, rebuildActorCredits } from "./actor-store";
+import { appendWorks, findPersonByRole, damagedPerformanceIds, loadActorPersons, loadActorWorks, loadUnassignedWorks, rebuildActorCredits } from "./actor-store";
 
 test("rebuilding credits is idempotent, stays in scope and keeps known persons", () => {
   const db = openStore(":memory:");
@@ -9,6 +9,7 @@ test("rebuilding credits is idempotent, stays in scope and keeps known persons",
   );
   add.run("PF1", "가상극 [서울]", "2020.01.01 ~ 2020.01.02", "홍길동 등", "왕자:홍길동, 마녀:박새별", "included_original");
   add.run("PF2", "가상극 [부산]", "2021.01.01 ~ 2021.01.02", "홍길동", "없음", "included_original");
+  add.run("PF4", "다른극", "2022.01.01", "홍길동", "없음", "included_original");
   add.run("PF3", "제외극", "2021.01.01", "김제외", "없음", "excluded_preschool");
 
   rebuildActorCredits(db);
@@ -18,8 +19,10 @@ test("rebuilding credits is idempotent, stays in scope and keeps known persons",
   rebuildActorCredits(db);
 
   expect(credits()).toEqual(first);
-  expect(first).toHaveLength(4);
-  expect(loadActorWorks(db).get("홍길동")).toEqual([{ id: "PF1", title: "가상극", years: "2020, 2021", roles: "왕자" }]);
+  expect(first).toHaveLength(5);
+  const other = { id: "PF4", title: "다른극", years: "2022", roles: "" };
+  expect(loadActorWorks(db).get("홍길동")).toEqual([{ id: "PF1", title: "가상극", years: "2020, 2021", roles: "왕자" }, other]);
+  expect(Array.from(loadUnassignedWorks(db))).toEqual([["홍길동", [other]]]);
   expect(loadActorWorks(db).has("김제외")).toBe(false);
   expect(loadActorPersons(db).get("홍길동")).toEqual([
     [{ id: "PF1", title: "가상극", years: "2020", roles: "왕자" }],

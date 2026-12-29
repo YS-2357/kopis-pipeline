@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import ExcelJS from "exceljs";
-import { type ActorWork, appendWorks, findPersonByRole, loadActorPersons, loadActorWorks } from "../src/actors/actor-store";
+import { type ActorWork, appendWorks, findPersonByRole, loadActorPersons, loadActorWorks, loadUnassignedWorks } from "../src/actors/actor-store";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
 
 const { values } = parseArgs({
@@ -48,6 +48,7 @@ const kept = rows.length;
 const db = openStore(values.db);
 const works = loadActorWorks(db);
 const persons = loadActorPersons(db);
+const unassigned = loadUnassignedWorks(db);
 const kopisNames = db.query("SELECT DISTINCT name FROM actor_credits WHERE source = 'kopis'").all() as { name: string }[];
 db.close();
 
@@ -55,11 +56,12 @@ const roleIndex = column.get("배역(참고)")! - 1;
 const roleStyle = { ...plainStyles[roleIndex], alignment: { vertical: "top", wrapText: false } } as Partial<ExcelJS.Style>;
 const roleText = (cells: Cells) => String(cells[roleIndex]!.value ?? "");
 
-function addRow(name: string, actorWorks: ActorWork[]): void {
+function addRow(name: string, actorWorks: ActorWork[], note: string | null = null): void {
   const cells: Cells = plainStyles.map((style) => ({ value: null, style }));
   cells[nameColumn - 1]!.value = name;
   if (!/[가-힣]/.test(name)) cells[column.get("English Name")! - 1]!.value = name;
   cells[roleIndex] = { value: appendWorks("", actorWorks), style: roleStyle };
+  cells[column.get("Notes")! - 1]!.value = note;
   rows.push({ name, cells });
 }
 
@@ -79,6 +81,10 @@ for (const { name } of kopisNames) {
     }
     row.cells[roleIndex] = { value: appendWorks(roleText(row.cells), actorWorks), style: { ...row.cells[roleIndex]!.style, alignment: roleStyle.alignment } };
     extended++;
+  }
+  const rest = unassigned.get(name);
+  if (rest && !own.some(({ cells }) => appendWorks(roleText(cells), rest) === roleText(cells))) {
+    addRow(name, rest, "동명이인 중 누구의 출연작인지 확인 필요");
   }
 }
 if (notes) {
