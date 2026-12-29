@@ -84,7 +84,7 @@ bun run search-actors import --provider <account> --model <model> --batch <batch
 bun run export-actors
 ```
 
-`prepare` skips names that the provider already searched. `import` saves valid results and exits nonzero when any result is missing or malformed.[^search-actors]
+`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist. `export-actors` writes KOPIS-listed names, one row per name; people who share a name share a row. `prepare` skips names that the provider already searched. `import` saves valid results and exits nonzero when any result is missing or malformed.[^search-actors]
 
 ## 6. Pre-Commit Verification
 

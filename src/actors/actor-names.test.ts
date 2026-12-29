@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hasNameIssue, isPlainKoreanName, parseKopisCast, parsePosterCast } from "./actor-names";
+import { isPlainKoreanName, parseKopisCast, parsePosterCast } from "./actor-names";
 
 const known = new Set(["홍길동", "김가나", "이다라"]);
 
@@ -39,9 +39,8 @@ describe("parsePosterCast", () => {
   });
 });
 
-test("name shape checks separate plain Korean names from damaged ones", () => {
+test("plain Korean names are two to four Hangul syllables", () => {
   expect(isPlainKoreanName("홍길동")).toBe(true);
   expect(isPlainKoreanName("존 아이젠")).toBe(false);
-  expect(hasNameIssue("홍\uFFFD동")).toBe(true);
-  expect(hasNameIssue("존 아이젠")).toBe(false);
+  expect(isPlainKoreanName("홍\uFFFD동")).toBe(false);
 });

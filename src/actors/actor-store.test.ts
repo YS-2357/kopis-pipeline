@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openStore } from "../data/store";
-import { loadActorWorks, rebuildActorCredits, saveActorSearch, searchedNames } from "./actor-store";
+import { damagedPerformanceIds, loadActorWorks, rebuildActorCredits, saveActorSearch, searchedNames } from "./actor-store";
 
 test("rebuilding credits is idempotent, stays in scope and keeps search results", () => {
   const db = openStore(":memory:");
@@ -23,5 +23,24 @@ test("rebuilding credits is idempotent, stays in scope and keeps search results"
   expect(loadActorWorks(db).has("김제외")).toBe(false);
   expect(searchedNames(db, "codex")).toEqual(new Set(["홍길동"]));
   expect(searchedNames(db, "claude").size).toBe(0);
+  db.close();
+});
+
+test("credits skip casts without actors, split joined names and unify spacing; damaged rows are listed", () => {
+  const db = openStore(":memory:");
+  const add = db.query(
+    `INSERT INTO performances (mt20Id, "출연진", ocr_cast, Criteria, row_source) VALUES (?, ?, ?, 'included_original', 'snapshot')`,
+  );
+  add.run("PF265491", "제이 개츠비", "없음");
+  add.run("PF1", "홍길동 박새별, 리 스미스", "홍길동, 박새별");
+  add.run("PF2", "리스미스, 홍\uFFFD동", "없음");
+
+  db.run("INSERT INTO performances (mt20Id, title, Criteria, row_source) VALUES ('PF3', '가상\uFFFD', 'included_original', 'snapshot')");
+
+  rebuildActorCredits(db);
+
+  const names = db.query("SELECT DISTINCT name FROM actor_credits WHERE source = 'kopis' ORDER BY name").all() as { name: string }[];
+  expect(names.map((r) => r.name)).toEqual(["리 스미스", "박새별", "홍\uFFFD동", "홍길동"].sort());
+  expect(damagedPerformanceIds(db)).toEqual(["PF2", "PF3"]);
   db.close();
 });

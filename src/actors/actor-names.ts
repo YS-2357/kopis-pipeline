@@ -13,11 +13,6 @@ export function isPlainKoreanName(name: string): boolean {
   return /^[가-힣]{2,4}$/.test(name);
 }
 
-/** U+FFFD marks characters already lost in the source text. */
-export function hasNameIssue(name: string): boolean {
-  return name.includes("\uFFFD");
-}
-
 function splitJoinedNames(token: string, knownNames: ReadonlySet<string>): string[] {
   // Foreign names also contain spaces and dots, so split only when every part is a known name.
   const parts = token.split(/[\s.]+/).filter(Boolean);

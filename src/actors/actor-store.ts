@@ -3,22 +3,39 @@ import { SYNOPSIS_TARGET_WHERE_SQL } from "../data/synopsis-target";
 import { isPlainKoreanName, parseKopisCast, parsePosterCast } from "./actor-names";
 import type { ActorSearchResult, ActorWork } from "./actor-search";
 
-export type CreditSource = "kopis" | "poster";
+/** KOPIS lists role names or the composer, not actors, in `출연진` for these performances. */
+const NON_ACTOR_CASTS: ReadonlySet<string> = new Set(["PF131400", "PF138241", "PF265491"]);
+
+/** Performances whose title or `출연진` lost characters in the snapshot. */
+export function damagedPerformanceIds(db: Database): string[] {
+  const rows = db
+    .query(`SELECT mt20Id FROM performances WHERE instr(title || "출연진", char(65533)) > 0 AND ${SYNOPSIS_TARGET_WHERE_SQL}`)
+    .all() as { mt20Id: string }[];
+  return rows.map((r) => r.mt20Id);
+}
 
 /** Rebuilds the derived credit rows. Search results stay untouched. */
 export function rebuildActorCredits(db: Database): void {
   const rows = db
     .query(`SELECT mt20Id, "출연진" AS kopisCast, ocr_cast AS posterCast FROM performances WHERE ${SYNOPSIS_TARGET_WHERE_SQL}`)
     .all() as { mt20Id: string; kopisCast: string; posterCast: string }[];
-  const knownNames = new Set(rows.flatMap((r) => parseKopisCast(r.kopisCast)).filter(isPlainKoreanName));
+  const kopisNames = rows.flatMap((r) => parseKopisCast(r.kopisCast));
+  const knownNames = new Set(kopisNames.filter(isPlainKoreanName));
+  // KOPIS writes some foreign names both with and without spaces; the spaced form wins.
+  const spacedForm = new Map(kopisNames.filter((n) => n.includes(" ")).map((n) => [n.replaceAll(" ", ""), n]));
   const insert = db.query("INSERT INTO actor_credits (name, mt20Id, source, role) VALUES (?, ?, ?, ?)");
 
   db.transaction(() => {
     db.run("DELETE FROM actor_credits");
     for (const r of rows) {
-      for (const name of parseKopisCast(r.kopisCast, knownNames)) insert.run(name, r.mt20Id, "kopis", "");
+      const posterCredits = parsePosterCast(r.posterCast, knownNames);
+      if (!NON_ACTOR_CASTS.has(r.mt20Id)) {
+        const splitNames = new Set([...knownNames, ...posterCredits.map((c) => c.name)]);
+        const names = parseKopisCast(r.kopisCast, splitNames).map((n) => spacedForm.get(n) ?? n);
+        for (const name of new Set(names)) insert.run(name, r.mt20Id, "kopis", "");
+      }
       const roles = new Map<string, Set<string>>();
-      for (const { name, role } of parsePosterCast(r.posterCast, knownNames)) {
+      for (const { name, role } of posterCredits) {
         const set = roles.get(name) ?? new Set();
         if (role) set.add(role);
         roles.set(name, set);
