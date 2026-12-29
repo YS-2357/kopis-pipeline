@@ -104,6 +104,14 @@ export function openStore(dbPath: string = DEFAULT_DB_PATH): Database {
       PRIMARY KEY (name, mt20Id, source)
     );
 
+    CREATE TABLE IF NOT EXISTS actor_corrections (
+      mt20Id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      corrected_name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (mt20Id, name)
+    );
+
     CREATE TABLE IF NOT EXISTS actor_persons (
       name TEXT NOT NULL,
       person TEXT NOT NULL,

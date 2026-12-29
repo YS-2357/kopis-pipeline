@@ -20,7 +20,7 @@ export function damagedPerformanceIds(db: Database): string[] {
   return rows.map((r) => r.mt20Id);
 }
 
-/** Rebuilds the derived credit rows. `actor_persons` stays untouched. */
+/** Rebuilds the derived credit rows and applies `actor_corrections`. `actor_persons` stays untouched. */
 export function rebuildActorCredits(db: Database): void {
   const rows = db
     .query(`SELECT mt20Id, "출연진" AS kopisCast, ocr_cast AS posterCast FROM performances WHERE ${SYNOPSIS_TARGET_WHERE_SQL}`)
@@ -29,6 +29,12 @@ export function rebuildActorCredits(db: Database): void {
   const knownNames = new Set(kopisNames.filter(isPlainKoreanName));
   // KOPIS writes some foreign names both with and without spaces; the spaced form wins.
   const spacedForm = new Map(kopisNames.filter((n) => n.includes(" ")).map((n) => [n.replaceAll(" ", ""), n]));
+  const corrections = db.query("SELECT mt20Id, name, corrected_name FROM actor_corrections").all() as {
+    mt20Id: string;
+    name: string;
+    corrected_name: string;
+  }[];
+  const correctedNames = new Map(corrections.map((c) => [`${c.mt20Id}/${c.name}`, c.corrected_name]));
   const insert = db.query("INSERT INTO actor_credits (name, mt20Id, source, role) VALUES (?, ?, ?, ?)");
 
   db.transaction(() => {
@@ -37,7 +43,7 @@ export function rebuildActorCredits(db: Database): void {
       const posterCredits = parsePosterCast(r.posterCast, knownNames);
       if (!NON_ACTOR_CASTS.has(r.mt20Id)) {
         const splitNames = new Set([...knownNames, ...posterCredits.map((c) => c.name)]);
-        const names = parseKopisCast(r.kopisCast, splitNames).map((n) => spacedForm.get(n) ?? n);
+        const names = parseKopisCast(r.kopisCast, splitNames).map((n) => correctedNames.get(`${r.mt20Id}/${n}`) ?? spacedForm.get(n) ?? n);
         for (const name of new Set(names)) insert.run(name, r.mt20Id, "kopis", "");
       }
       const roles = new Map<string, Set<string>>();
@@ -48,6 +54,10 @@ export function rebuildActorCredits(db: Database): void {
       }
       for (const [name, set] of roles) insert.run(name, r.mt20Id, "poster", Array.from(set).join(", "));
     }
+    db.run(`
+      UPDATE actor_credits SET role = x.role FROM actor_corrections x
+      WHERE x.role != '' AND x.mt20Id = actor_credits.mt20Id AND x.corrected_name = actor_credits.name
+    `);
   })();
 }
 

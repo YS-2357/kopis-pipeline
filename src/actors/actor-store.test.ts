@@ -46,3 +46,20 @@ test("credits skip casts without actors, split joined names and unify spacing; d
   expect(damagedPerformanceIds(db)).toEqual(["PF2", "PF3"]);
   db.close();
 });
+
+test("corrections fix a name and its role in one performance only", () => {
+  const db = openStore(":memory:");
+  const add = db.query(
+    `INSERT INTO performances (mt20Id, title, "출연진", ocr_cast, Criteria, row_source) VALUES (?, ?, ?, ?, 'included_original', 'snapshot')`,
+  );
+  add.run("PF1", "가상극", "홍길둥", "왕쟈:홍길동");
+  add.run("PF2", "다른극", "홍길둥", "없음");
+  db.run("INSERT INTO actor_corrections VALUES ('PF1', '홍길둥', '홍길동', '왕자')");
+
+  rebuildActorCredits(db);
+
+  const works = loadActorWorks(db);
+  expect(works.get("홍길동")!.map((w) => [w.title, w.roles])).toEqual([["가상극", "왕자"]]);
+  expect(works.get("홍길둥")!.map((w) => w.title)).toEqual(["다른극"]);
+  db.close();
+});

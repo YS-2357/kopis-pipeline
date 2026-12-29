@@ -65,6 +65,16 @@ Derived rows; `scripts/build-actors.ts` rebuilds the whole table.[^actor-store]
 | `name`, `mt20Id`, `source` | `TEXT` (`PRIMARY KEY`) | Actor name, performance ID, and origin: `kopis` (`출연진`) or `poster` (`ocr_cast`).[^store-module] |
 | `role` | `TEXT` | Comma-separated roles from the poster; empty for `kopis`.[^actor-store] |
 
+## `actor_corrections`
+
+Corrections for one performance. `rebuildActorCredits` applies them.[^actor-store]
+
+| Column | Type | Meaning |
+|---|---|---|
+| `mt20Id`, `name` | `TEXT` (`PRIMARY KEY`) | Performance ID and the name as KOPIS spells it.[^store-module] |
+| `corrected_name` | `TEXT` | Correct name; equal to `name` when only the role changes.[^store-module] |
+| `role` | `TEXT` | Correct role; empty keeps the poster role.[^store-module] |
+
 ## `actor_persons`
 
 Performances of each known person, only for names that several people share. Rebuilding `actor_credits` does not change it.[^actor-store]

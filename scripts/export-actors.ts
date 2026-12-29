@@ -9,12 +9,13 @@ const { values } = parseArgs({
   options: {
     template: { type: "string" },
     out: { type: "string" },
+    notes: { type: "string" },
     db: { type: "string", default: DEFAULT_DB_PATH },
   },
 });
-const { template, out } = values;
+const { template, out, notes } = values;
 if (!template || !out || resolve(template) === resolve(out)) {
-  console.error("Usage: export-actors.ts --template <names.xlsx> --out <result.xlsx> (two different files)");
+  console.error("Usage: export-actors.ts --template <names.xlsx> --out <result.xlsx> [--notes <notes.json>] (template and out must differ)");
   process.exit(2);
 }
 
@@ -25,7 +26,7 @@ const ws = wb.getWorksheet("Actors");
 if (!ws) throw new Error(`${template}: sheet "Actors" not found`);
 const column = new Map<string, number>();
 ws.getRow(1).eachCell((cell, i) => column.set(cell.text.trim(), i));
-for (const header of [NAME, "English Name", "표기 출처", "배역(참고)"]) {
+for (const header of [NAME, "English Name", "표기 출처", "배역(참고)", "Notes"]) {
   if (!column.has(header)) throw new Error(`${template}: column "${header}" not found`);
 }
 const nameColumn = column.get(NAME)!;
@@ -66,6 +67,16 @@ const present = new Set(rows.map((r) => r.name));
 for (const { name } of kopisNames) {
   const known = persons.get(name) ?? (present.has(name) ? [] : [works.get(name)!]);
   for (const actorWorks of known) addRow(name, actorWorks);
+}
+if (notes) {
+  // { "<name>": "<note>" }; a note never replaces text that is already in the workbook.
+  const noteByName = JSON.parse(await Bun.file(notes).text()) as Record<string, string>;
+  const unknown = Object.keys(noteByName).filter((n) => !rows.some((r) => r.name === n));
+  if (unknown.length > 0) throw new Error(`${notes}: names not in the workbook: ${unknown.join(", ")}`);
+  for (const { name, cells } of rows) {
+    const cell = cells[column.get("Notes")! - 1]!;
+    if (noteByName[name] && !cell.value) cell.value = noteByName[name];
+  }
 }
 rows.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
