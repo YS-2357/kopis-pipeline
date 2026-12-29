@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import ExcelJS from "exceljs";
-import { type ActorWork, loadActorPersons, loadActorWorks } from "../src/actors/actor-store";
+import { type ActorWork, appendWorks, findPersonByRole, loadActorPersons, loadActorWorks } from "../src/actors/actor-store";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
 
 const { values } = parseArgs({
@@ -51,26 +51,35 @@ const persons = loadActorPersons(db);
 const kopisNames = db.query("SELECT DISTINCT name FROM actor_credits WHERE source = 'kopis'").all() as { name: string }[];
 db.close();
 
+const roleIndex = column.get("배역(참고)")! - 1;
+const roleStyle = { ...plainStyles[roleIndex], alignment: { vertical: "top", wrapText: false } } as Partial<ExcelJS.Style>;
+const roleText = (cells: Cells) => String(cells[roleIndex]!.value ?? "");
+
 function addRow(name: string, actorWorks: ActorWork[]): void {
-  const roles = actorWorks.map((w) => (w.roles ? `${w.title} (${w.roles})` : w.title)).join(" ; ");
-  if (presentPersons.has(`${name}\n${roles}`)) return;
   const cells: Cells = plainStyles.map((style) => ({ value: null, style }));
   cells[nameColumn - 1]!.value = name;
   if (!/[가-힣]/.test(name)) cells[column.get("English Name")! - 1]!.value = name;
-  cells[roleIndex] = {
-    value: roles,
-    style: { ...plainStyles[roleIndex], alignment: { vertical: "top", wrapText: false } },
-  };
+  cells[roleIndex] = { value: appendWorks("", actorWorks), style: roleStyle };
   rows.push({ name, cells });
 }
 
-const present = new Set(rows.map((r) => r.name));
-// A workbook that already holds a person's row keeps that row only.
-const roleIndex = column.get("배역(참고)")! - 1;
-const presentPersons = new Set(rows.map((r) => `${r.name}\n${r.cells[roleIndex]!.value ?? ""}`));
+const templateRows = Map.groupBy(rows, (r) => r.name);
+let extended = 0;
 for (const { name } of kopisNames) {
-  const known = persons.get(name) ?? (present.has(name) ? [] : [works.get(name)!]);
-  for (const actorWorks of known) addRow(name, actorWorks);
+  const own = templateRows.get(name) ?? [];
+  const split = persons.get(name);
+  for (const actorWorks of split ?? [works.get(name)!]) {
+    // A workbook that already holds a person's works keeps that row as it is.
+    if (own.some(({ cells }) => appendWorks(roleText(cells), actorWorks) === roleText(cells))) continue;
+    // A shared name takes works only when a role shows which person the row is.
+    const row = split ? own.find(({ cells }) => findPersonByRole(roleText(cells), split) === actorWorks) : own[0];
+    if (!row) {
+      addRow(name, actorWorks);
+      continue;
+    }
+    row.cells[roleIndex] = { value: appendWorks(roleText(row.cells), actorWorks), style: { ...row.cells[roleIndex]!.style, alignment: roleStyle.alignment } };
+    extended++;
+  }
 }
 if (notes) {
   // { "<name>": "<note>" }; a note never replaces text that is already in the workbook.
@@ -94,10 +103,12 @@ rows.forEach(({ cells }, r) => {
   });
 });
 const last = rows.length + 1;
+// Rows without a name are dropped, so the old tail must not stay behind.
+if (ws.rowCount > last) ws.spliceRows(last + 1, ws.rowCount - last);
 ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: column.size } };
 const sourceColumn = column.get("표기 출처")!;
 const validation = ws.getCell(2, sourceColumn).dataValidation;
 if (validation) for (let r = 2; r <= last; r++) ws.getCell(r, sourceColumn).dataValidation = validation;
 
 await wb.xlsx.writeFile(out);
-console.log(`${out}: kept ${kept}, added ${rows.length - kept}, total ${rows.length}`);
+console.log(`${out}: kept ${kept} (${extended} extended), added ${rows.length - kept}, total ${rows.length}`);

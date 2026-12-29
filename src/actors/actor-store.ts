@@ -110,3 +110,20 @@ export function loadActorPersons(db: Database): Map<string, ActorWork[][]> {
     Array.from(byName, ([name, rows]) => [name, Array.from(Map.groupBy(rows, (r) => r.person).values(), groupWorks)]),
   );
 }
+
+function formatWork(work: ActorWork): string {
+  return work.roles ? `${work.title} (${work.roles})` : work.title;
+}
+
+/** Appends the works that the reference text does not list yet. */
+export function appendWorks(text: string, works: ActorWork[]): string {
+  const parts = text.split(" ; ").filter(Boolean);
+  return Array.from(new Set([...parts, ...works.map(formatWork)])).join(" ; ");
+}
+
+/** The only person who played a Korean role written as `Role (배역)` in the text, if there is exactly one. */
+export function findPersonByRole(text: string, persons: ActorWork[][]): ActorWork[] | undefined {
+  const roles = new Set(Array.from(text.matchAll(/\(([^)]*[가-힣][^)]*)\)/g), (m) => m[1]!.trim()));
+  const matches = persons.filter((works) => works.some((w) => w.roles.split(/[,/]/).some((r) => roles.has(r.trim()))));
+  return matches.length === 1 ? matches[0] : undefined;
+}

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openStore } from "../data/store";
-import { damagedPerformanceIds, loadActorPersons, loadActorWorks, rebuildActorCredits } from "./actor-store";
+import { appendWorks, findPersonByRole, damagedPerformanceIds, loadActorPersons, loadActorWorks, rebuildActorCredits } from "./actor-store";
 
 test("rebuilding credits is idempotent, stays in scope and keeps known persons", () => {
   const db = openStore(":memory:");
@@ -62,4 +62,20 @@ test("corrections fix a name and its role in one performance only", () => {
   expect(works.get("홍길동")!.map((w) => [w.title, w.roles])).toEqual([["가상극", "왕자"]]);
   expect(works.get("홍길둥")!.map((w) => w.title)).toEqual(["다른극"]);
   db.close();
+});
+
+test("appendWorks keeps the workbook text and adds each missing work once", () => {
+  const works = [{ id: "1", title: "영웅", years: "", roles: "안중근" }, { id: "2", title: "빨래", years: "", roles: "" }];
+  const merged = appendWorks("Domi (도미)", works);
+  expect(merged).toBe("Domi (도미) ; 영웅 (안중근) ; 빨래");
+  expect(appendWorks(merged, works)).toBe(merged);
+  expect(appendWorks("", works)).toBe("영웅 (안중근) ; 빨래");
+});
+
+test("findPersonByRole needs exactly one person with the role", () => {
+  const ivan = [{ id: "1", title: "브라더스 까라마조프", years: "", roles: "이반, 드미트리" }];
+  const other = [{ id: "2", title: "꾿빠이, 이상", years: "", roles: "김환기" }];
+  expect(findPersonByRole("Ivan Karamazov (이반)", [other, ivan])).toBe(ivan);
+  expect(findPersonByRole("Ivan Karamazov (이반)", [ivan, [...ivan]])).toBeUndefined();
+  expect(findPersonByRole("K", [other, ivan])).toBeUndefined();
 });
