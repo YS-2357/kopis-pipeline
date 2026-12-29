@@ -33,6 +33,10 @@ src/
   kopis/client.ts            # KOPIS Open API XML 클라이언트 (10 req/s 스로틀)
   data/snapshot.ts           # 스냅샷 XLSX 스트리밍 리더 (mt20Id 헤더 시트 자동 탐색)
   data/store.ts              # bun:sqlite 체크포인트 저장소
+  data/table-file.ts         # CSV(UTF-8 BOM)·XLSX 쓰기
+  actors/actor-names.ts      # 출연진 문자열 → 배우 이름·배역 분리
+  actors/actor-search.ts     # 배우 검색 규칙과 결과 검증
+  actors/actor-store.ts      # 배우 테이블 읽기·쓰기
   ocr/apple-vision.ts        # macOS Apple Vision 세로 타일링 OCR 래퍼
   ocr/extract-llm.ts         # Ollama Gemma4 E4B JSON Schema 구조화 추출
   ocr/normalize-credits.ts   # 역할 오타·인명 자간·창작자/제작진 경계 정규화
@@ -42,6 +46,9 @@ scripts/
   extract-credits-llm.ts     # 3) SQLite OCR 원문 → 4개 크레딧 컬럼 구조화
   vlm-fallback.ts            # 4) 저신뢰 OCR 행 3사 VLM 직접 보정 및 SQLite 반영
   export-dataset.ts          # 5) 원본 미변경 · 신규 시트 CSV(UTF-8 BOM) + XLSX 내보내기
+  build-actors.ts            # 배우 명단 테이블 재생성
+  search-actors.ts           # 배우 검색 묶음 생성(prepare)·결과 저장(import)
+  export-actors.ts           # 배우 명단 CSV·XLSX 내보내기
   verify-diff.ts             # 두 CSV 간 mt20Id 기준 diff 리포트
 ```
 

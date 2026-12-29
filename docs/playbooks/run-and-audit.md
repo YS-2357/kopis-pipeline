@@ -22,6 +22,9 @@ sources:
   - id: export-script
     resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/export-dataset.ts
     title: CSV and XLSX Exporter
+  - id: search-actors
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/search-actors.ts
+    title: Actor Search Batch Script
 ---
 
 Use this playbook to run `kopis-pipeline` locally without violating KOPIS rate limits, leaking credentials, or mutating source workbooks. For architecture details, see [Pipeline Architecture](../references/pipeline-architecture.md).
@@ -71,7 +74,19 @@ bun run export -- --prefix kopis_musical_enriched
 
 Both commands write a new CSV (UTF-8 BOM) and XLSX sheet without modifying the original snapshot workbook.[^export-script]
 
-## 5. Pre-Commit Verification
+## 5. Build, Search, and Export the Actor List
+
+```bash
+bun run build-actors
+bun run search-actors prepare --provider <account> --names <name,name> --file <batch.json>
+# A lane started with `yskit dispatch` reads the batch and writes <results.json>.
+bun run search-actors import --provider <account> --model <model> --batch <batch.json> --file <results.json>
+bun run export-actors
+```
+
+`prepare` skips names that the provider already searched. `import` saves valid results and exits nonzero when any result is missing or malformed.[^search-actors]
+
+## 6. Pre-Commit Verification
 
 ```bash
 bun run typecheck && bun test
@@ -82,3 +97,4 @@ bun run typecheck && bun test
 [^env-example]: Environment Configuration Example (`/.env.example`)
 [^extract-script]: LLM Credit Extraction Runner (`/scripts/extract-credits-llm.ts`)
 [^export-script]: CSV and XLSX Exporter (`/scripts/export-dataset.ts`)
+[^search-actors]: Actor Search Batch Script (`/scripts/search-actors.ts`)

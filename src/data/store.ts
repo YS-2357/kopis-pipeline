@@ -95,6 +95,24 @@ export function openStore(dbPath: string = DEFAULT_DB_PATH): Database {
       created_at TEXT NOT NULL,
       PRIMARY KEY (mt20Id, url)
     );
+
+    CREATE TABLE IF NOT EXISTS actor_credits (
+      name TEXT NOT NULL,
+      mt20Id TEXT NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('kopis', 'poster')),
+      role TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (name, mt20Id, source)
+    );
+
+    CREATE TABLE IF NOT EXISTS actor_searches (
+      name TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      verdict TEXT NOT NULL CHECK (verdict IN ('single', 'multiple', 'unknown')),
+      persons_json TEXT NOT NULL,
+      searched_at TEXT NOT NULL,
+      PRIMARY KEY (name, provider)
+    );
   `);
 
   ensureColumn(db, "performances", "ocr_creator", "TEXT NOT NULL DEFAULT ''");

@@ -1,5 +1,9 @@
 # Change Log
 
+## 2026-12-29
+
+- Added the actor list tables, search batch scripts, and export, documented in [Performances SQLite Store](tables/performances.md) and [Run and Audit Playbook](playbooks/run-and-audit.md).
+
 ## 2026-12-22
 
 - Completed full 21,919-row enrichment (`snapshot` 21,764 + `incremental` musical `GGGA` 155; 0 skipped, 0 pending, 0 errors; 20,738 Gemma4 + 1,181 3-provider VLM fallback).
