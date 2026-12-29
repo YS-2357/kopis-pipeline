@@ -1,52 +1,82 @@
-import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import ExcelJS from "exceljs";
 import { loadActorWorks } from "../src/actors/actor-store";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
-import { writeCsv, writeStyledTable } from "../src/data/table-file";
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
   options: {
-    "out-dir": { type: "string", default: resolve(import.meta.dir, "../data/work/export") },
-    prefix: { type: "string", default: "Musical_Actors_in_Korea" },
+    template: { type: "string" },
+    out: { type: "string" },
     db: { type: "string", default: DEFAULT_DB_PATH },
   },
 });
+const { template, out } = values;
+if (!template || !out || resolve(template) === resolve(out)) {
+  console.error("Usage: export-actors.ts --template <names.xlsx> --out <result.xlsx> (two different files)");
+  process.exit(2);
+}
 
-const COLUMNS = {
-  ID: 8,
-  Name_EN: 24,
-  Name_KR: 20,
-  "Year_First Production": 12,
-  "Year_Latest Production": 12,
-  "Number of Productions": 12,
-  Productions_KR: 80,
-};
+const NAME = "한글 이름";
+const wb = new ExcelJS.Workbook();
+await wb.xlsx.readFile(template);
+const ws = wb.getWorksheet("Actors");
+if (!ws) throw new Error(`${template}: sheet "Actors" not found`);
+const column = new Map<string, number>();
+ws.getRow(1).eachCell((cell, i) => column.set(cell.text.trim(), i));
+for (const header of [NAME, "English Name", "표기 출처", "배역(참고)"]) {
+  if (!column.has(header)) throw new Error(`${template}: column "${header}" not found`);
+}
+const nameColumn = column.get(NAME)!;
+
+type Cells = { value: ExcelJS.CellValue; style: Partial<ExcelJS.Style> }[];
+const plainStyles = Array.from({ length: column.size }, (_, i): Partial<ExcelJS.Style> => {
+  const { fill: _fill, ...style } = ws.getCell(2, i + 1).style;
+  return style;
+});
+const rows: { name: string; cells: Cells }[] = [];
+for (let r = 2; r <= ws.rowCount; r++) {
+  const name = ws.getCell(r, nameColumn).text.trim();
+  if (!name) continue;
+  const cells = plainStyles.map((_, i) => ({ value: ws.getCell(r, i + 1).value, style: ws.getCell(r, i + 1).style }));
+  rows.push({ name, cells });
+}
+const kept = rows.length;
 
 const db = openStore(values.db);
 const works = loadActorWorks(db);
-const names = db.query("SELECT DISTINCT name FROM actor_credits WHERE source = 'kopis' ORDER BY name").all() as { name: string }[];
+const kopisNames = db.query("SELECT DISTINCT name FROM actor_credits WHERE source = 'kopis'").all() as { name: string }[];
 db.close();
-
-const rows = names.map(({ name }, i) => {
-  const list = works.get(name)!;
-  const years = list.flatMap((w) => w.years.split(", ")).filter(Boolean).map(Number);
-  return {
-    ID: `A${String(i + 1).padStart(4, "0")}`,
-    Name_EN: /[가-힣]/.test(name) ? "" : name,
-    Name_KR: name,
-    "Year_First Production": years.length > 0 ? Math.min(...years) : "",
-    "Year_Latest Production": years.length > 0 ? Math.max(...years) : "",
-    "Number of Productions": list.length,
-    Productions_KR: list.map((w) => w.title).join(", "),
+const present = new Set(rows.map((r) => r.name));
+for (const { name } of kopisNames) {
+  if (present.has(name)) continue;
+  const cells: Cells = plainStyles.map((style) => ({ value: null, style }));
+  cells[nameColumn - 1]!.value = name;
+  if (!/[가-힣]/.test(name)) cells[column.get("English Name")! - 1]!.value = name;
+  const roles = works.get(name)!.map((w) => (w.roles ? `${w.title} (${w.roles})` : w.title));
+  cells[column.get("배역(참고)")! - 1] = {
+    value: roles.join(" ; "),
+    style: { ...plainStyles[column.get("배역(참고)")! - 1], alignment: { vertical: "top", wrapText: false } },
   };
-});
+  rows.push({ name, cells });
+}
+rows.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
-const outDir = values["out-dir"]!;
-mkdirSync(outDir, { recursive: true });
-const base = join(outDir, values.prefix!);
-const sheet = { name: "Musical Actors", columns: Object.keys(COLUMNS), rows };
-await writeStyledTable(`${base}.xlsx`, sheet, Object.values(COLUMNS));
-writeCsv(`${base}.csv`, sheet);
-console.log(`Exported ${rows.length} actors to ${base}.xlsx and .csv`);
+rows.forEach(({ cells }, r) => {
+  // Heights belong to the row's old position, so let Excel fit each row again.
+  (ws.getRow(r + 2) as { height?: number }).height = undefined;
+  cells.forEach(({ value, style }, i) => {
+    const cell = ws.getCell(r + 2, i + 1);
+    cell.value = value;
+    cell.style = style;
+  });
+});
+const last = rows.length + 1;
+ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: column.size } };
+const sourceColumn = column.get("표기 출처")!;
+const validation = ws.getCell(2, sourceColumn).dataValidation;
+if (validation) for (let r = 2; r <= last; r++) ws.getCell(r, sourceColumn).dataValidation = validation;
+
+await wb.xlsx.writeFile(out);
+console.log(`${out}: kept ${kept}, added ${rows.length - kept}, total ${rows.length}`);

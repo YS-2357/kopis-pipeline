@@ -48,7 +48,7 @@ scripts/
   export-dataset.ts          # 5) 원본 미변경 · 신규 시트 CSV(UTF-8 BOM) + XLSX 내보내기
   build-actors.ts            # 배우 명단 테이블 재생성
   search-actors.ts           # 배우 검색 묶음 생성(prepare)·결과 저장(import)
-  export-actors.ts           # 배우 명단 CSV·XLSX 내보내기
+  export-actors.ts           # 배우 이름 통합문서에 없는 배우 추가
   verify-diff.ts             # 두 CSV 간 mt20Id 기준 diff 리포트
 ```
 

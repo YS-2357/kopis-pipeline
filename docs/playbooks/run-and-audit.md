@@ -81,10 +81,10 @@ bun run build-actors
 bun run search-actors prepare --provider <account> --names <name,name> --file <batch.json>
 # A lane started with `yskit dispatch` reads the batch and writes <results.json>.
 bun run search-actors import --provider <account> --model <model> --batch <batch.json> --file <results.json>
-bun run export-actors
+bun run export-actors --template <names.xlsx> --out <result.xlsx>
 ```
 
-`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist. `export-actors` writes KOPIS-listed names, one row per name; people who share a name share a row. `prepare` skips names that the provider already searched. `import` saves valid results and exits nonzero when any result is missing or malformed.[^search-actors]
+`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist. `export-actors` copies the workbook given with `--template`, keeps its rows, and adds the KOPIS-listed names it lacks. People who share a name share a row; the role column lists each work and role so a person can tell them apart. `prepare` skips names that the provider already searched. `import` saves valid results and exits nonzero when any result is missing or malformed.[^search-actors]
 
 ## 6. Pre-Commit Verification
 

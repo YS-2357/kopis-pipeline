@@ -28,30 +28,6 @@ export function writeCsv(path: string, { columns, rows }: Pick<TableSheet, "colu
   writeFileSync(path, `\uFEFF${lines.join("\n")}\n`, "utf8");
 }
 
-/** Writes one sheet as a formatted Excel table: font, column widths, frozen first column and row stripes. */
-export async function writeStyledTable(path: string, sheet: TableSheet, widths: readonly number[]): Promise<void> {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(sheet.name, { views: [{ state: "frozen", xSplit: 1, ySplit: 1 }] });
-  ws.addTable({
-    name: "Table1",
-    ref: "A1",
-    headerRow: true,
-    style: { theme: "TableStyleMedium4", showRowStripes: true },
-    columns: sheet.columns.map((name) => ({ name, filterButton: true })),
-    rows: sheet.rows.map((r) => sheet.columns.map((c) => excelCell(r[c]))),
-  });
-  ws.columns.forEach((column, i) => {
-    column.width = widths[i];
-  });
-  ws.eachRow((row) =>
-    row.eachCell((cell) => {
-      cell.font = { name: "함초롬돋움", size: 10 };
-      cell.alignment = { vertical: "middle" };
-    }),
-  );
-  await wb.xlsx.writeFile(path);
-}
-
 export async function writeXlsx(path: string, sheets: TableSheet[]): Promise<void> {
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: path });
   for (const { name, columns, rows } of sheets) {
