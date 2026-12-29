@@ -101,7 +101,7 @@ bun run build-actors
 bun run export-actors --template <names.xlsx> --out <result.xlsx>
 ```
 
-`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist.[^build-actors] `export-actors` copies the workbook given with `--template`, keeps its rows, and adds the KOPIS-listed names it lacks. Use the latest workbook as the template; rows that it already holds are not added again. A name in `actor_persons` gets one row per person with that person's known works; performances that match no person are left out. Every other shared name stays in one row. `--notes` takes a JSON object of name to note and fills empty `Notes` cells.[^export-actors]
+`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist.[^build-actors] `export-actors` copies the workbook given with `--template`, keeps its rows, appends each actor's missing works to `배역(참고)`, and adds the KOPIS-listed names it lacks. Use the latest workbook as the template; works that it already holds are not added again. A name in `actor_persons` gets one row per person with that person's known works. An existing row of such a name takes works only when a role in it identifies the person. Works that match no person go into one extra row with a note to check them. Every other shared name stays in one row. `--notes` takes a JSON object of name to note and fills empty `Notes` cells.[^export-actors]
 
 ## 7. Pre-Commit Verification
 
