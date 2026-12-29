@@ -1,10 +1,10 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import ExcelJS from "exceljs";
 import { DEFAULT_XLSX_PATH, ORIGINAL_COLUMNS } from "../src/data/snapshot";
 import { DEFAULT_DB_PATH, openStore } from "../src/data/store";
 import { SYNOPSIS_TARGET_WHERE_SQL } from "../src/data/synopsis-target";
+import { writeCsv, writeXlsx } from "../src/data/table-file";
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
@@ -36,20 +36,6 @@ const ADDED_COLUMNS = [
 ] as const;
 
 const ALL_COLUMNS = [...ORIGINAL_COLUMNS, ...ADDED_COLUMNS];
-const EXCEL_MAX_CELL = 32767;
-
-function csvEscape(val: unknown): string {
-  const s = val == null ? "" : String(val);
-  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
-
-function excelCell(val: unknown): string | number {
-  if (typeof val === "number") return val;
-  const s = val == null ? "" : String(val);
-  return s.length > EXCEL_MAX_CELL ? `${s.slice(0, EXCEL_MAX_CELL - 12)} [TRUNCATED]` : s;
-}
-
 async function main() {
   const db = openStore(values.db);
   const where = values["only-synopsis-target"]
@@ -71,21 +57,9 @@ async function main() {
     throw new Error(`Refusing to overwrite snapshot workbook: ${xlsxPath}`);
   }
 
-  // Write UTF-8 with BOM CSV for clean Korean rendering in Excel/Numbers
-  const csvLines = [ALL_COLUMNS.map(csvEscape).join(",")];
-  for (const r of rows) {
-    csvLines.push(ALL_COLUMNS.map((c) => csvEscape(r[c])).join(","));
-  }
-  writeFileSync(csvPath, `\uFEFF${csvLines.join("\n")}\n`, "utf8");
-
+  writeCsv(csvPath, { columns: ALL_COLUMNS, rows });
   // Write a fresh standalone workbook/sheet without touching the original snapshot workbook
-  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: xlsxPath });
-  const ws = wb.addWorksheet(values["sheet-name"]!);
-  ws.addRow(ALL_COLUMNS).commit();
-  for (const r of rows) {
-    ws.addRow(ALL_COLUMNS.map((c) => excelCell(r[c]))).commit();
-  }
-  await wb.commit();
+  await writeXlsx(xlsxPath, [{ name: values["sheet-name"]!, columns: ALL_COLUMNS, rows }]);
 
   console.log(`Exported ${rows.length} rows:`);
   console.log(`  - ${csvPath}`);

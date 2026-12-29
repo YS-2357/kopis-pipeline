@@ -10,6 +10,8 @@
     "extract": "bun run scripts/extract-credits-llm.ts",
     "vlm-fallback": "bun run scripts/vlm-fallback.ts",
     "synopsis-vlm": "bun run scripts/extract-synopsis-vlm.ts",
+    "build-actors": "bun run scripts/build-actors.ts",
+    "export-actors": "bun run scripts/export-actors.ts",
     "export": "bun run scripts/export-dataset.ts",
     "verify-diff": "bun run scripts/verify-diff.ts",
     "typecheck": "bun x tsc --noEmit",

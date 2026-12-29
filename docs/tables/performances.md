@@ -14,6 +14,9 @@ sources:
   - id: snapshot-module
     resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/data/snapshot.ts
     title: Snapshot XLSX Reader Module
+  - id: actor-store
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/actors/actor-store.ts
+    title: Actor Store Module
 ---
 
 The local SQLite database (`KOPIS_DB_PATH`, default `data/work/kopis.sqlite`, WAL journal mode) stores one row per KOPIS performance (`mt20Id`) in `performances` and one row per processed image (`(mt20Id, url)`) in `ocr_images`.[^store-module] Opening the store via `openStore` automatically migrates legacy `row_source` values (`snapshot_20260523` to `snapshot`, `incremental_api` to `incremental`).[^store-module]
@@ -53,5 +56,34 @@ Snapshot seeding uses `readSnapshot`, which reads `KOPIS_SNAPSHOT_SHEET` when se
 | `error` | `TEXT` | Per-image error message when recognition failed (`NULL` on success).[^store-module] |
 | `created_at` | `TEXT` | ISO timestamp of OCR completion.[^store-module] |
 
+## `actor_credits`
+
+Derived rows; `scripts/build-actors.ts` rebuilds the whole table.[^actor-store]
+
+| Column | Type | Meaning |
+|---|---|---|
+| `name`, `mt20Id`, `source` | `TEXT` (`PRIMARY KEY`) | Actor name, performance ID, and origin: `kopis` (`출연진`) or `poster` (`ocr_cast`).[^store-module] |
+| `role` | `TEXT` | Comma-separated roles from the poster; empty for `kopis`.[^actor-store] |
+
+## `actor_corrections`
+
+Corrections for one performance. `rebuildActorCredits` applies them.[^actor-store]
+
+| Column | Type | Meaning |
+|---|---|---|
+| `mt20Id`, `name` | `TEXT` (`PRIMARY KEY`) | Performance ID and the name as KOPIS spells it.[^store-module] |
+| `corrected_name` | `TEXT` | Correct name; equal to `name` when only the role changes.[^store-module] |
+| `role` | `TEXT` | Correct role; empty keeps the poster role.[^store-module] |
+
+## `actor_persons`
+
+Performances of each known person, only for names that several people share. Rebuilding `actor_credits` does not change it.[^actor-store]
+
+| Column | Type | Meaning |
+|---|---|---|
+| `name`, `mt20Id` | `TEXT` (`PRIMARY KEY`) | Shared actor name and performance ID.[^store-module] |
+| `person` | `TEXT` | Identifier that separates the people who share the name.[^store-module] |
+
 [^store-module]: SQLite Checkpoint Store Module (`/src/data/store.ts`)
 [^snapshot-module]: Snapshot XLSX Reader Module (`/src/data/snapshot.ts`)
+[^actor-store]: Actor Store Module (`/src/actors/actor-store.ts`)
