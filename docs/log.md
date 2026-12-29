@@ -3,6 +3,7 @@
 ## 2026-12-29
 
 - Added the actor list tables, per-person split, and workbook export, documented in [Performances SQLite Store](tables/performances.md) and [Run and Audit Playbook](playbooks/run-and-audit.md).
+- Documented the VLM credit fallback and synopsis stages in the architecture reference and the playbook, and corrected the OCR seeding rule.
 
 ## 2026-12-22
 

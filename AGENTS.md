@@ -7,7 +7,7 @@
 
 ## Single-Owner Contracts
 
-- Repository code does not call model CLIs for new work; run it through `yskit dispatch`. `src/ocr/vlm-providers.ts` serves only `scripts/vlm-fallback.ts` and `scripts/extract-synopsis-vlm.ts`.
+- Pipeline stages call model CLIs only through `src/ocr/vlm-providers.ts` (enforced by `src/ocr/vlm-providers.test.ts`). Run any other model work through `yskit dispatch`.
 - Cast-string parsing into actor names lives only in `src/actors/actor-names.ts` (enforced by `src/actors/actor-names.test.ts`).
 - CSV and XLSX writing lives only in `src/data/table-file.ts`.
 - Synopsis target `Criteria` filtering lives only in `src/data/synopsis-target.ts` (enforced by `src/data/pipeline-invariants.test.ts`).

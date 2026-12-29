@@ -52,18 +52,22 @@ const kopisNames = db.query("SELECT DISTINCT name FROM actor_credits WHERE sourc
 db.close();
 
 function addRow(name: string, actorWorks: ActorWork[]): void {
+  const roles = actorWorks.map((w) => (w.roles ? `${w.title} (${w.roles})` : w.title)).join(" ; ");
+  if (presentPersons.has(`${name}\n${roles}`)) return;
   const cells: Cells = plainStyles.map((style) => ({ value: null, style }));
   cells[nameColumn - 1]!.value = name;
   if (!/[가-힣]/.test(name)) cells[column.get("English Name")! - 1]!.value = name;
-  const roles = actorWorks.map((w) => (w.roles ? `${w.title} (${w.roles})` : w.title));
-  cells[column.get("배역(참고)")! - 1] = {
-    value: roles.join(" ; "),
-    style: { ...plainStyles[column.get("배역(참고)")! - 1], alignment: { vertical: "top", wrapText: false } },
+  cells[roleIndex] = {
+    value: roles,
+    style: { ...plainStyles[roleIndex], alignment: { vertical: "top", wrapText: false } },
   };
   rows.push({ name, cells });
 }
 
 const present = new Set(rows.map((r) => r.name));
+// A workbook that already holds a person's row keeps that row only.
+const roleIndex = column.get("배역(참고)")! - 1;
+const presentPersons = new Set(rows.map((r) => `${r.name}\n${r.cells[roleIndex]!.value ?? ""}`));
 for (const { name } of kopisNames) {
   const known = persons.get(name) ?? (present.has(name) ? [] : [works.get(name)!]);
   for (const actorWorks of known) addRow(name, actorWorks);
