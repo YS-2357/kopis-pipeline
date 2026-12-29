@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Pipeline Architecture
-description: End-to-end architecture, throttling, retry, and credit-normalization contracts for the four-stage KOPIS enrichment pipeline.
+description: End-to-end architecture, throttling, retry, and normalization contracts for the KOPIS enrichment pipeline.
 tags: [kopis, pipeline, ocr, llm, architecture]
 generated:
   by: "antigravity/gemini-neon"
@@ -25,9 +25,24 @@ sources:
   - id: export-script
     resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/export-dataset.ts
     title: CSV and XLSX Exporter
+  - id: vlm-fallback
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/vlm-fallback.ts
+    title: VLM Credit Fallback Runner
+  - id: synopsis-vlm
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/extract-synopsis-vlm.ts
+    title: VLM Synopsis Extraction Runner
+  - id: synopsis-target
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/data/synopsis-target.ts
+    title: Synopsis Target Filter
+  - id: vlm-providers
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/ocr/vlm-providers.ts
+    title: Shared Provider Runner
+  - id: actor-store
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/src/actors/actor-store.ts
+    title: Actor Store Module
 ---
 
-`kopis-pipeline` enriches KOPIS performance records across four resumable stages backed by a local SQLite checkpoint store. See [Performances SQLite Store](../tables/performances.md) for table definitions and [Run and Audit Playbook](../playbooks/run-and-audit.md) for operating commands.
+`kopis-pipeline` enriches KOPIS performance records across six resumable stages backed by a local SQLite checkpoint store. See [Performances SQLite Store](../tables/performances.md) for table definitions and [Run and Audit Playbook](../playbooks/run-and-audit.md) for operating commands.
 
 ## Stage 1: KOPIS Sync
 
@@ -45,9 +60,23 @@ sources:
 
 `src/ocr/normalize-credits.ts` applies deterministic post-processing: normalizing fullwidth colons, fixing known OCR role typos, dropping `role:없음` entries, reattaching comma-split roles, splitting mixed creator/crew slash roles into their respective buckets, tightening spaced Hangul personal names (including before parenthetical suffixes), collapsing self-repeated `X:X` cast entries, and deduplicating bare actor names when a `role:actor` entry already exists.[^normalize-credits]
 
-## Stage 4: Standalone Export
+## Stage 4: VLM Credit Fallback
+
+`scripts/vlm-fallback.ts` sends the images of low-confidence OCR rows to the provider CLIs and appends each result to `data/work/vlm-fallback-results.jsonl`; `--apply` writes the results to SQLite.[^vlm-fallback]
+
+## Stage 5: VLM Synopsis Extraction
+
+`scripts/extract-synopsis-vlm.ts` extracts synopsis text for the rows selected by `src/data/synopsis-target.ts`, which include every incremental row. It appends to `data/work/synopsis-vlm-results.jsonl`, and `--apply` updates only `ocr_synopsis` and `ocr_synopsis_model`.[^synopsis-vlm] [^synopsis-target]
+
+Both VLM stages skip performances that their result file already holds, so deleting a result file repeats that work.[^vlm-fallback] [^synopsis-vlm] `src/ocr/vlm-providers.ts` owns the provider calls and the work queue.[^vlm-providers]
+
+## Stage 6: Standalone Export
 
 `scripts/export-dataset.ts` writes a UTF-8 with BOM CSV and a fresh XLSX workbook (default sheet name `kopis_enriched`) without modifying the source snapshot workbook; if the target XLSX path resolves to `DEFAULT_XLSX_PATH`, it aborts with an error.[^export-script] Passing `--only-changed` restricts output to rows with `row_source = 'incremental'`, non-empty `api_diff_fields`, or non-empty `ocr_extract_model`.[^export-script]
+
+## Actor List
+
+`scripts/build-actors.ts` derives `actor_credits` from the performances selected by `src/data/synopsis-target.ts`, and `scripts/export-actors.ts` adds the names to a workbook.[^actor-store] See [Performances SQLite Store](../tables/performances.md) for the tables.
 
 [^kopis-client]: KOPIS Open API XML Client (`/src/kopis/client.ts`)
 [^sync-script]: KOPIS Sync Script (`/scripts/sync-kopis.ts`)
@@ -55,3 +84,8 @@ sources:
 [^extract-llm]: Ollama Gemma4 Credit Extractor (`/src/ocr/extract-llm.ts`)
 [^normalize-credits]: Deterministic Credit Normalizer (`/src/ocr/normalize-credits.ts`)
 [^export-script]: CSV and XLSX Exporter (`/scripts/export-dataset.ts`)
+[^vlm-fallback]: VLM Credit Fallback Runner (`/scripts/vlm-fallback.ts`)
+[^synopsis-vlm]: VLM Synopsis Extraction Runner (`/scripts/extract-synopsis-vlm.ts`)
+[^synopsis-target]: Synopsis Target Filter (`/src/data/synopsis-target.ts`)
+[^vlm-providers]: Shared Provider Runner (`/src/ocr/vlm-providers.ts`)
+[^actor-store]: Actor Store Module (`/src/actors/actor-store.ts`)

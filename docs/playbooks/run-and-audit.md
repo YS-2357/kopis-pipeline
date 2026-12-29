@@ -22,6 +22,12 @@ sources:
   - id: export-script
     resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/export-dataset.ts
     title: CSV and XLSX Exporter
+  - id: vlm-fallback
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/vlm-fallback.ts
+    title: VLM Credit Fallback Runner
+  - id: synopsis-vlm
+    resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/extract-synopsis-vlm.ts
+    title: VLM Synopsis Extraction Runner
   - id: build-actors
     resource: https://github.com/YS-2357/kopis-pipeline/blob/main/scripts/build-actors.ts
     title: Actor Credit Builder
@@ -65,7 +71,18 @@ bun run extract -- --concurrency 4
 
 `extract-credits-llm.ts` skips rows that already have a non-empty `ocr_extract_model` unless `--force` is passed, and supports `--max-seconds <N>` for bounded runs.[^extract-script]
 
-## 4. Export Delta or Full Enriched Sheet
+## 4. Correct Low-Confidence Credits and Extract Synopses
+
+```bash
+bun run vlm-fallback
+bun run vlm-fallback --apply
+bun run synopsis-vlm
+bun run synopsis-vlm --apply
+```
+
+Each first command calls the provider CLIs and spends account usage; `--apply` only writes saved results to SQLite.[^vlm-fallback] [^synopsis-vlm] Keep the `.jsonl` result files, because both scripts use them to skip finished performances.
+
+## 5. Export Delta or Full Enriched Sheet
 
 ```bash
 # Delta sheet (only incremental rows, API-diffed rows, or OCR-extracted rows)
@@ -77,16 +94,16 @@ bun run export -- --prefix kopis_musical_enriched
 
 Both commands write a new CSV (UTF-8 BOM) and XLSX sheet without modifying the original snapshot workbook.[^export-script]
 
-## 5. Build and Export the Actor List
+## 6. Build and Export the Actor List
 
 ```bash
 bun run build-actors
 bun run export-actors --template <names.xlsx> --out <result.xlsx>
 ```
 
-`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist.[^build-actors] `export-actors` copies the workbook given with `--template`, keeps its rows, and adds the KOPIS-listed names it lacks. A name in `actor_persons` gets one row per person with that person's known works; performances that match no person are left out. Every other shared name stays in one row. `--notes` takes a JSON object of name to note and fills empty `Notes` cells.[^export-actors]
+`build-actors` first replaces titles and casts that contain U+FFFD with the current KOPIS values, so it needs `KOPIS_API_KEY` only when such rows exist.[^build-actors] `export-actors` copies the workbook given with `--template`, keeps its rows, and adds the KOPIS-listed names it lacks. Use the latest workbook as the template; rows that it already holds are not added again. A name in `actor_persons` gets one row per person with that person's known works; performances that match no person are left out. Every other shared name stays in one row. `--notes` takes a JSON object of name to note and fills empty `Notes` cells.[^export-actors]
 
-## 6. Pre-Commit Verification
+## 7. Pre-Commit Verification
 
 ```bash
 bun run typecheck && bun test
@@ -97,5 +114,7 @@ bun run typecheck && bun test
 [^env-example]: Environment Configuration Example (`/.env.example`)
 [^extract-script]: LLM Credit Extraction Runner (`/scripts/extract-credits-llm.ts`)
 [^export-script]: CSV and XLSX Exporter (`/scripts/export-dataset.ts`)
+[^vlm-fallback]: VLM Credit Fallback Runner (`/scripts/vlm-fallback.ts`)
+[^synopsis-vlm]: VLM Synopsis Extraction Runner (`/scripts/extract-synopsis-vlm.ts`)
 [^build-actors]: Actor Credit Builder (`/scripts/build-actors.ts`)
 [^export-actors]: Actor Workbook Exporter (`/scripts/export-actors.ts`)

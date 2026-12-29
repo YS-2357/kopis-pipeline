@@ -16,7 +16,7 @@ KOPIS(공연예술통합전산망) Open API 기반 공연 데이터 증분 수�
 - **Bun** 1.3+ (TypeScript 실행, `bun:sqlite` 내장)
 - **macOS + `swiftc`** (Apple Vision `VNRecognizeTextRequest` 세로 타일링 OCR)
 - **Ollama** (로컬 구조화 추출, 기본 모델 `gemma4:e4b-it-q4_K_M`)
-- *(선택)* `uv` — PaddleOCR 벤치마크 비교 시에만 사용
+- **`codex`, `claude`, `agy` CLI** (저신뢰 크레딧 보정과 시놉시스 추출 단계에서만 사용)
 
 ## 설정
 
@@ -44,7 +44,8 @@ scripts/
   run-ocr.ts                 # 2) 전수 포스터·상세이미지 OCR (임시 이미지 즉시 삭제)
   extract-credits-llm.ts     # 3) SQLite OCR 원문 → 4개 크레딧 컬럼 구조화
   vlm-fallback.ts            # 4) 저신뢰 OCR 행 3사 VLM 직접 보정 및 SQLite 반영
-  export-dataset.ts          # 5) 원본 미변경 · 신규 시트 CSV(UTF-8 BOM) + XLSX 내보내기
+  extract-synopsis-vlm.ts    # 5) 대상 공연 시놉시스·소개 문구 추출 및 SQLite 반영
+  export-dataset.ts          # 6) 원본 미변경 · 신규 시트 CSV(UTF-8 BOM) + XLSX 내보내기
   build-actors.ts            # 배우 명단 테이블 재생성
   export-actors.ts           # 배우 이름 통합문서에 없는 배우 추가
   verify-diff.ts             # 두 CSV 간 mt20Id 기준 diff 리포트
@@ -62,10 +63,14 @@ bun run ocr -- --concurrency 4
 # 3. 로컬 Gemma4 E4B로 창작자/제작진/출연진/주최·주관 4컬럼 구조화
 bun run extract
 
-# 4. 새 시트 CSV + XLSX 내보내기 (증분·변경분만 출력 시 --only-changed 추가)
+# 4. 저신뢰 OCR 행 보정과 시놉시스 추출 (결과 파일 생성 후 --apply로 SQLite 반영)
+bun run vlm-fallback && bun run vlm-fallback --apply
+bun run synopsis-vlm && bun run synopsis-vlm --apply
+
+# 5. 새 시트 CSV + XLSX 내보내기 (증분·변경분만 출력 시 --only-changed 추가)
 bun run export -- --prefix kopis_musical_enriched
 
-# 5. 두 CSV 결과 비교
+# 6. 두 CSV 결과 비교
 bun run verify-diff -- --old old.csv --new new.csv
 ```
 

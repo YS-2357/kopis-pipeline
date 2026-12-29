@@ -66,18 +66,6 @@ export function isEmptyOrNone(s: string | null | undefined): boolean {
   return t === "" || t === "해당정보 없음" || t === "없음";
 }
 
-export function rowNeedsOcr(
-  row: Pick<SnapshotRow, "창작자" | "출연진" | "제작진" | "주최·주관" | "기획·제작">,
-): boolean {
-  return (
-    isEmptyOrNone(row.창작자) ||
-    isEmptyOrNone(row.출연진) ||
-    isEmptyOrNone(row.제작진) ||
-    isEmptyOrNone(row["주최·주관"]) ||
-    isEmptyOrNone(row["기획·제작"])
-  );
-}
-
 async function resolveSheetName(xlsxPath: string, requested: string): Promise<string> {
   if (requested) return requested;
 

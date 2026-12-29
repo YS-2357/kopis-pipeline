@@ -7,29 +7,6 @@ export const DEFAULT_DB_PATH = resolve(
   process.env.KOPIS_DB_PATH ?? resolve(import.meta.dir, "../../data/work/kopis.sqlite"),
 );
 
-export interface PerformanceRecord extends SnapshotRow {
-  row_source: "snapshot" | "incremental";
-  api_updated_at: string;
-  api_diff_fields: string;
-  needs_review: number;
-  api_synced_at: string | null;
-  poster_url: string;
-  styurls_json: string;
-  ocr_status: "pending" | "skipped" | "done" | "error";
-  ocr_creator: string;
-  ocr_crew: string;
-  ocr_writer: string;
-  ocr_composer: string;
-  ocr_director: string;
-  ocr_cast: string;
-  ocr_organizer: string;
-  ocr_confidence: number | null;
-  ocr_engine: string;
-  ocr_extract_model: string;
-  ocr_synopsis: string;
-  ocr_synopsis_model: string;
-}
-
 function ensureColumn(db: Database, table: string, col: string, ddl: string): void {
   const cols = db.query(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!cols.some((c) => c.name === col)) {
